@@ -1,0 +1,6 @@
+@SkillConnect.Practice_HostAddress = http://localhost:5066
+
+GET {{SkillConnect.Practice_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
