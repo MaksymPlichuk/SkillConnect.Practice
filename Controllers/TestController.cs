@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using SkillConnect.Practice.Dtos;
 using SkillConnect.Practice.Services;
 
 namespace SkillConnect.Practice.Controllers
@@ -10,12 +11,15 @@ namespace SkillConnect.Practice.Controllers
     {
         private readonly IOperationService _first;
         private readonly IOperationService _second;
+        private readonly IProjectService _service;
 
-        public TestController(IOperationService first, IOperationService second)
+        public TestController(IOperationService first, IOperationService second, IProjectService service)
         {
             _first = first;
             _second = second;
+            _service = service;
         }
+
 
         [HttpGet]
         public IActionResult Get()

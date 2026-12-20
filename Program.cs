@@ -10,6 +10,7 @@ builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 
 builder.Services.AddScoped<IOperationService, OperationService>();
+builder.Services.AddScoped<IProjectService, ProjectService>();
 
 var app = builder.Build();
 
@@ -19,6 +20,16 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI();
 }
+
+
+var numbers = new List<int> { 1, 2, 3 };
+var query = numbers.Where(x => x > 1);  //запит ще не виконався тому при додаванні діє Where
+var materialized = query.ToList();  //все вже витягнуто і є окремою колекцією, оновлення numbers не впливає
+
+numbers.Add(4);
+
+Console.WriteLine(string.Join(", ", query));
+Console.WriteLine(string.Join(", ", materialized));
 
 app.UseHttpsRedirection();
 

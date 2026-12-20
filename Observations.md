@@ -90,4 +90,48 @@ foreach (var number in numbers)
     .Where(x => x % 2 == 0)
     .ToList();`
 
+- Sorting Order
+Collection
+    ↓
+Filtering
+    ↓
+TotalCount
+    ↓
+Sorting
+    ↓
+Pagination
+    ↓
+Mapping
+    ↓
+Materialization
+    ↓
+PagedResult
+
+
+- Grouping By List Of Skills
+`public List<string> GetAllSkills()
+        {
+            return _projects.SelectMany(x => x.Skills).Distinct().ToList();
+        }`
+
+-Статистика за категоріями — GroupBy()
+`IEnumerable<Project> projects = _projects
+    .GroupBy(x => x.Category)
+    .Select(x => x.Project);`
+`var groups = _projects.GroupBy(x => x.Category);`
+`IEnumerable<IGrouping<string, Project>>`
+
+- | Кількість збігів | FirstOrDefault | SingleOrDefault |
+|---:|---|---|
+| 0 | Default | Default |
+| 1 | Елемент | Елемент |
+| 2 і більше | Перший елемент | Exception |
+
+- Where — які елементи залишити. Select — у що їх перетворити.
+##
+## Async
+await context.Projects
+    .Where(x => x.IsActive)
+    .ToListAsync();
+Ми повинні чекати на відповідь БД. Асинхронність дозволяє не блокувати потік під час очікування операції введення-виведення
 ##
