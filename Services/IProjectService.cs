@@ -4,12 +4,21 @@ namespace SkillConnect.Practice.Services
 {
     public interface IProjectService
     {
-        PagedResult<ProjectDto> GetAll(ProjectFilterDto filter);
+        Task<PagedResult<ProjectDto>> GetAllAsync(ProjectFilterDto filter);
 
-        ProjectStatisticsDto GetStatistics();
+        Task<ProjectStatisticsDto> GetStatisticsAsync();
 
-        List<string> GetAllSkills();
+        Task<List<string>> GetAllSkillsAsync();
 
-        ProjectDto? GetByID(int id);
+        Task<ProjectDto?> GetByIdAsync(int id);
+
+
+        Task<ProjectDto> CreateAsync(CreateProjectDto dto);
+
+        Task<bool> UpdateAsync(int id, UpdateProjectDto dto);
+
+        Task<bool> DeleteAsync(int id);
+
+        Task TestTracking(int id);
     }
 }

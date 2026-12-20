@@ -121,7 +121,7 @@ PagedResult
 `var groups = _projects.GroupBy(x => x.Category);`
 `IEnumerable<IGrouping<string, Project>>`
 
-- | Кількість збігів | FirstOrDefault | SingleOrDefault |
+| Кількість збігів | FirstOrDefault | SingleOrDefault |
 |---:|---|---|
 | 0 | Default | Default |
 | 1 | Елемент | Елемент |
@@ -134,4 +134,146 @@ await context.Projects
     .Where(x => x.IsActive)
     .ToListAsync();
 Ми повинні чекати на відповідь БД. Асинхронність дозволяє не блокувати потік під час очікування операції введення-виведення
+##
+
+## EF Core
+
+ORM (Object-Relational Mapping) — технологія, яка дозволяє працювати з реляційною базою даних через об'єкти мови програмування.
+
+Як EF Core взаємодіє з PostgreSQL
+HTTP Request
+      ↓
+Controller
+      ↓
+Service
+      ↓
+DbContext
+      ↓
+EF Core
+      ↓
+Npgsql Provider
+      ↓
+PostgreSQL
+
+| Компонент | Призначення |
+|---|---|
+| EF Core | ORM, мапінг, відстеження змін, формування запитів |
+| Npgsql EF Core Provider | Трансляція запитів для PostgreSQL |
+| PostgreSQL | Зберігання та обробка даних |
+Саме тому EF Core може працювати з різними СУБД за допомогою відповідних провайдерів.
+
+DbContext — основний клас EF Core, через який програма взаємодіє з базою даних.
+
+-Tracking
+| Tracking | AsNoTracking |
+|---|---|
+| EF відстежує сутності | EF не відстежує сутності |
+| Зручний для оновлення | Зручний для читання |
+| Зміни автоматично виявляються | Зміни автоматично не зберігаються |
+| Використовує Change Tracker | Не використовує його для отриманих сутностей |
+
+-IQueryable на практиці
+У попередньому уроці ти не побачив різниці між IEnumerable та IQueryable.
+
+Тепер вона стане очевидною.
+Варіант 1
+```var projects = await context.Projects.ToListAsync();
+
+var result = projects.Where(x => x.Budget >= 3000).ToList();
+```
+Фільтрацію виконує C#.
+
+Варіант 2
+```
+IQueryable<Project> query = context.Projects;
+
+query = query.Where(x => x.Budget >= 3000);
+var result = await query.ToListAsync();
+```
+Фільтрацію виконує PostgreSQL.
+
+Як побачити згенерований SQL
+`Console.WriteLine(query.ToQueryString());`
+
+# CRUD
+Create — створення
+`context.Projects.Add(project);
+await context.SaveChangesAsync();`
+
+Read — читання
+`var project = await context.Projects.AsNoTracking().FirstOrDefaultAsync(x => x.Id == 1);`
+
+Update — оновлення
+    `project.Budget = 5000;
+    await context.SaveChangesAsync();`
+
+Delete — видалення
+    `context.Projects.Remove(project);
+    await context.SaveChangesAsync();`
+
+##
+
+## Database Integration
+
+Install-Package Npgsql.EntityFrameworkCore.PostgreSQL -Version 10.0.0
+Install-Package Microsoft.EntityFrameworkCore.Design -Version 10.0.0
+Install-Package Microsoft.EntityFrameworkCore.Tools -Version 10.0.0
+
+-Підключення PostgreSQL
+
+`dotnet user-secrets init
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=SkillConnectDb;Username=postgres;Password=YOUR_PASSWORD"`
+
+Що робить DbContext?
+- Формує запити.
+- Матеріалізує результати у C#-об'єкти.
+- Відстежує стан сутностей.
+- Зберігає зміни.
+- Керує конфігурацією моделі даних.
+
+Питання: чому не потрібно явно викликати Update()?
+Тому що EF Core за замовчуванням відстежує завантажені сутності. Під час SaveChangesAsync() він виявляє їхні зміни й генерує відповідну SQL-команду
+##
+
+## Experiment 2
+
+Як і очікувалось дані змінились там де небуло вказано AsNoTracking
+Видно чіткі стани після Budget=1 Modified і після збереження Unchanged
+
+Unchanged
+Modified
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (9ms) [Parameters=[@p1='?' (DbType = Int32), @p0='?' (DbType = Decimal)], CommandType='Text', CommandTimeout='30']
+      UPDATE "Projects" SET "Budget" = @p0
+      WHERE "Id" = @p1;
+Unchanged
+
+WITH AS NOTRACKING
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@id='?' (DbType = Int32)], CommandType='Text', CommandTimeout='30']
+      SELECT p."Id", p."Budget", p."Category", p."CreatedAt", p."Description", p."IsActive", p."OwnerName", p."Skills", p."Title"
+      FROM "Projects" AS p
+      WHERE p."Id" = @id
+      LIMIT 1
+Detached
+Detached
+Detached
+
+
+
+-List vs context IQueryable
+
+``IQueryable<Project> a = list.AsQueryable();
+IQueryable<Project> b = context.Projects;``
+
+| Характеристика | `a` | `b` |
+|---|---|---|
+| Тип | IQueryable | IQueryable |
+| Джерело | List у пам'яті | PostgreSQL |
+| Провайдер | LINQ to Objects | EF Core / Npgsql |
+| Виконання Where | C# | SQL |
+| Генерація SQL | Ні | Так |
+
+
+
 ##
