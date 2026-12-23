@@ -179,5 +179,26 @@ namespace SkillConnect.Practice.Services
             await _context.SaveChangesAsync();
             Console.WriteLine(_context.Entry(entity).State);
         }
+
+        public async Task<List<ProjectDetailsDto>> GetProjectDetailsAsync(int id)
+        {
+
+            var members = _context.Projects.Where(x => x.Id == id).SelectMany(x => x.Members);
+
+            var details = _context.Projects.Where(x => x.Id == id).Select(x => new ProjectDetailsDto
+            {
+                Id = x.Id,
+                Title = x.Title,
+                CompanyName = x.Company != null ? x.Company.Name : "",
+                CompanyWebSite = x.Company != null ? (x.Company.Profile != null ? x.Company.Profile.Website : "") : "",
+                Members = members.Select(m => new ProjectMemberDto 
+                { 
+                    FullName = m.DeveloperProject != null ? m.DeveloperProject.Fullname : "",
+                    DeveloperId = m.DeveloperId, 
+                    Role = m.Role 
+                }).ToList()
+            });
+            return await details.ToListAsync();
+        }
     }
 }

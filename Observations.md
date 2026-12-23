@@ -275,5 +275,87 @@ IQueryable<Project> b = context.Projects;``
 | Генерація SQL | Ні | Так |
 
 
+| Властивість | Призначення |
+|---|---|
+| `Id` | Primary Key |
+| `CompanyId` | Foreign Key |
+| `Company` | Reference Navigation Property |
+
+-Навігаційні властивості дозволяють працювати зі зв'язаними сутностями через об'єкти C#, тоді як реляційний зв'язок визначається зовнішніми ключами.
 
 ##
+
+## IEntityTypeConfiguration
+Уяви, що ти маєш 30 сутностей у DbContext.
+Якщо всі зв'язки та обмеження записувати в OnModelCreating(), контекст стане величезним.
+
+Тому створюємо окремі конфігурації.
+
+CompanyConfiguration.cs
+```public class CompanyConfiguration: IEntityTypeConfiguration<Company>
+{
+    public void Configure(EntityTypeBuilder<Company> builder)
+    {
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.Name)
+            .IsRequired()
+            .HasMaxLength(100);
+    }
+}
+```
+AppDbContext.cs
+```protected override void OnModelCreating(ModelBuilder modelBuilder)
+{
+    base.OnModelCreating(modelBuilder);
+
+    modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+}
+```
+
+EF Core знайде конфігурації у відповідній збірці.
+*Саме цей підхід використаємо надалі в Infrastructure.*
+
+
+-DeleteBehaviour
+| DeleteBehavior | Результат |
+|---|---|
+| `Cascade` | Залежні записи також видаляються |
+| `Restrict` | Видалення блокується, якщо існують залежні записи |
+| `SetNull` | Foreign Key залежних записів стає `null` |
+
+`.Include(x => x.Members).ThenInclude(x => x.Developer)`
+
+Це називається Eager Loading — завантаження пов'язаних даних у межах початкового запиту або набору запитів.
+Існують також Explicit Loading та Lazy Loading.
+
+**Якщо ти формуєш DTO, часто достатньо Select() без Include().**
+
+| Команда PMC | Призначення |
+|---|---|
+| `Add-Migration Name` | Створити міграцію |
+| `Update-Database` | Застосувати міграції |
+| `Get-Migration` | Переглянути список |
+| `Remove-Migration` | Прибрати останню незастосовану міграцію |
+| `Update-Database Init` | Повернути БД до міграції Init |
+
+Завдання 1. Структура бази даних
+`Company ─── 1:1 ─── CompanyProfile
+    │
+   1:N
+    │
+ Project ─── 1:N ─── ProjectMember ─── N:1 ─── Developer
+`
+##
+
+### Створення Configurations
+
+public class ProjectMemberConfiguration : IEntityTypeConfiguration<ProjectMember>
+    {
+        public void Configure(EntityTypeBuilder<ProjectMember> builder)
+        {
+            builder.HasKey(x => x.Id);
+        }
+    }
+
+###

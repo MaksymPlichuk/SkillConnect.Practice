@@ -68,5 +68,21 @@ namespace SkillConnect.Practice.Controllers
             await _service.TestTracking(id);
             return Ok();
         }
+
+        [HttpGet("{id}/details")]
+        public async Task<IActionResult> GetDetailsById(int id)
+        {
+            return Ok(await _service.GetProjectDetailsAsync(id));
+        }
+        //[HttpPost("{id}/details")]
+        //public async Task<IActionResult> CreateDevById([FromRoute] int id, [FromBody] ProjectMemberDto)//fix
+        //{
+        //    return Ok(await _service.CreateAsync(dto));
+        //}
+        //[HttpDelete("{id}/members/{developerId}")]
+        //public async Task<IActionResult> DeleteMemberFromProject()//fix
+        //{
+        //    return Ok(await _service.CreateAsync(dto));
+        //}
     }
 }

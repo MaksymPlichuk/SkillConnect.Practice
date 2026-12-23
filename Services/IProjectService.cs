@@ -20,5 +20,7 @@ namespace SkillConnect.Practice.Services
         Task<bool> DeleteAsync(int id);
 
         Task TestTracking(int id);
+
+        Task<List<ProjectDetailsDto>> GetProjectDetailsAsync(int id);
     }
 }
