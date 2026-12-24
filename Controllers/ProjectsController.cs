@@ -10,10 +10,12 @@ namespace SkillConnect.Practice.Controllers
     public class ProjectsController : ControllerBase
     {
         private readonly IProjectService _service;
+        private readonly IProjectMemberService _memberService;
 
-        public ProjectsController(IProjectService service)
+        public ProjectsController(IProjectService service, IProjectMemberService memberService)
         {
             _service = service;
+            _memberService = memberService;
         }
 
         [HttpGet]
@@ -62,12 +64,12 @@ namespace SkillConnect.Practice.Controllers
         {
             return Ok(await _service.DeleteAsync(id));
         }
-        [HttpGet("TestTracking")]
-        public async Task<IActionResult> TestTracking(int id)
-        {
-            await _service.TestTracking(id);
-            return Ok();
-        }
+        //[HttpGet("TestTracking")]
+        //public async Task<IActionResult> TestTracking(int id)
+        //{
+        //    await _service.TestTracking(id);
+        //    return Ok();
+        //}
 
         [HttpGet("{id}/details")]
         public async Task<IActionResult> GetDetailsById(int id)
@@ -79,10 +81,25 @@ namespace SkillConnect.Practice.Controllers
         //{
         //    return Ok(await _service.CreateAsync(dto));
         //}
-        //[HttpDelete("{id}/members/{developerId}")]
-        //public async Task<IActionResult> DeleteMemberFromProject()//fix
-        //{
-        //    return Ok(await _service.CreateAsync(dto));
-        //}
+
+        [HttpPost("{projectId}/members")]
+        public async Task<IActionResult> AssignProjectMember(int projectId, int developerId, string role)
+        {
+            return Ok(await _memberService.AddMemberAsync(projectId,developerId,role));
+        }
+        [HttpDelete("{projectId}/members/{developerId}")]
+        public async Task<IActionResult> Remove(int projectId, int developerId)
+        {
+            return Ok(await _memberService.RemoveMemberAsync(projectId,developerId));
+        }
+
+        [HttpPost("with-member")]
+        public async Task<IActionResult> CreateProjectWithMember(CreateProjectWithMemberDto dto)
+        {
+            var res = await _memberService.CreateProjectWithMemberAsync(dto);
+            if (res == null)
+                return BadRequest();
+            return Ok(res);
+        }
     }
 }

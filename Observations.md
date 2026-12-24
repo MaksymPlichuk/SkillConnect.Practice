@@ -359,3 +359,182 @@ public class ProjectMemberConfiguration : IEntityTypeConfiguration<ProjectMember
     }
 
 ###
+
+## Repository
+
+Repository дозволяє винести відповідальність за доступ до даних в окремий компонент.
+Це дозволяє відокремити бізнес-логіку від деталей зберігання даних та полегшити заміну реалізації репозиторію.
+
+-Specific Repository — репозиторій, створений для конкретної сутності або агрегату.
+
+``` public interface IProjectRepository
+{
+    Task<Project?> GetByIdAsync(int id);
+
+    Task<List<Project>> GetAllAsync();
+
+    Task<List<Project>> GetActiveAsync();
+
+    void Add(Project project);
+
+    void Remove(Project project);
+}
+```
+Зверни увагу: **репозиторій не викликає SaveChangesAsync() самостійно.** Пізніше стане зрозуміло чому.
+
+Generic Repository
+
+Інтерфейс
+```public interface IRepository<T> where T : class
+{
+    IQueryable<T> Query(bool tracking = false);
+
+    Task<T?> GetByIdAsync(params object[] keyValues);
+
+    void Add(T entity);
+
+    void Remove(T entity);
+}
+```
+```
+public class Repository<T> : IRepository<T>
+    where T : class
+{
+    protected readonly AppDbContext _context;
+    protected readonly DbSet<T> _dbSet;
+
+    public Repository(AppDbContext context)
+    {
+        _context = context;
+        _dbSet = context.Set<T>();
+    }
+
+    public IQueryable<T> Query(bool tracking = false)
+    {
+        return tracking ? _dbSet : _dbSet.AsNoTracking();
+    }
+
+    public async Task<T?> GetByIdAsync(params object[] keyValues)
+    {
+        return await _dbSet.FindAsync(keyValues);
+    }
+
+    public void Add(T entity)
+    {
+        _dbSet.Add(entity);
+    }
+
+    public void Remove(T entity)
+    {
+        _dbSet.Remove(entity);
+    }
+}
+```
+
+Як працює Open Generic DI?
+builder.Services.AddScoped(typeof(IRepository<>),typeof(Repository<>));
+
+##
+
+## Чи потрібен Repository поверх EF Core?
+Тут важливо не зробити неправильний висновок.
+
+Сам EF Core вже реалізує основні ідеї Repository та Unit of Work. 
+Microsoft Learn
+
+Патерн	Аналог в EF Core
+Repository	DbSet<T>
+Unit of Work	DbContext
+Відстеження змін	ChangeTracker
+Збереження змін	SaveChangesAsync
+Тому створювати Generic Repository лише заради того, щоб мати більше класів, — погане архітектурне рішення.
+
+Водночас у Clean Architecture власні репозиторії дозволяють зробити бізнес-логіку незалежною від конкретної реалізації роботи з БД. 
+
+##
+## Unit of Work
+Це найважливіша нова концепція уроку.
+
+Уяви сценарій: користувач створює проєкт та одночасно додає до нього першого розробника.
+
+Необхідно виконати дві операції:
+1. Створити Project.
+2. Створити ProjectMember.
+Якщо перша операція виконається, а друга завершиться помилкою, у БД може залишитися незавершений проєкт.
+
+
+
+-[x] Друга операція завершується помилкою
+Два SaveChanges
+ Project збережено
+
+ ProjectMember — помилка
+
+Часткове збереження
+
+Один SaveChanges
+Project + ProjectMember
+ Rollback обох змін
+
+Цілісність даних збережено
+
+За замовчуванням EF Core застосовує зміни одного виклику SaveChanges() в межах транзакції. У разі помилки ці зміни відкочуються.
+
+
+-Інтерфейс Unit of Work
+`public interface IUnitOfWork
+{
+    Task<int> SaveChangesAsync();
+}
+`
+``` public class UnitOfWork : IUnitOfWork
+{
+    private readonly AppDbContext _context;
+
+    public UnitOfWork(AppDbContext context)
+    {
+        _context = context;
+    }
+
+    public async Task<int> SaveChangesAsync()
+    {
+        return await _context.SaveChangesAsync();
+    }
+}
+```
+
+
+Здається, що це занадто простий клас. **Але його головна цінність — відокремлення Application від конкретного EF Core API**.
+
+
+_projectRepository.Add(project);
+_projectMemberRepository.Add(member);
+await _unitOfWork.SaveChangesAsync();
+
+Обидва репозиторії та UnitOfWork повинні використовувати той самий екземпляр AppDbContext.
+
+*Репозиторії лише додають, оновлюють або видаляють сутності в пам'яті (у Change Tracker від EF Core), 
+а SaveChangesAsync() викликається один раз наприкінці через IUnitOfWork*
+
+-Менше навантаження на базу. Замість кількох окремих звернень до БД під час однієї бізнес-операції, EF Core групує всі накопичені зміни та виконує їх за один прохід
+-Атомарність (одна транзакція). Усі зміни (наприклад, створення поста і оновлення лічильника у користувача) відправляються в базу даних разом. Якщо хоча б один запит впаде з помилкою, база відкотить усе назад, і дані не залишаться в напівзламаному стані.
+
+##
+## Repository Pattern — чи справді він потрібен?
+
+
+EF Core уже реалізовує ідеї Repository та Unit of Work. Це підтверджує навіть офіційна документація Microsoft.
+Без власного Repository
+Переваги:
+- Менше коду.
+- Повний функціонал EF Core.
+- Простіше формувати складні запити.
+- Менше проміжних абстракцій.
+Недоліки:
+- Сервіс безпосередньо залежить від EF Core.
+- Складніше ізольовано тестувати бізнес-логіку.
+- Можливе дублювання запитів між сервісами.
+Це абсолютно нормальний підхід, зокрема в CQRS.
+
+
+##

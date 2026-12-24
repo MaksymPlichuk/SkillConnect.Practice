@@ -2,20 +2,23 @@
 using SkillConnect.Practice.Data;
 using SkillConnect.Practice.Dtos;
 using SkillConnect.Practice.Models;
+using SkillConnect.Practice.Repositories;
 
 namespace SkillConnect.Practice.Services
 {
     public class ProjectService : IProjectService
     {
-        private readonly AppDbContext _context;
-        public ProjectService(AppDbContext context)
+        private readonly IProjectRepository _repository;
+        private readonly IUnitOfWork _unitOfWork;
+        public ProjectService(IProjectRepository repository, IUnitOfWork unitOfWork)
         {
-            _context = context;
+            _repository = repository;
+            _unitOfWork = unitOfWork;
         }
 
         public async Task<PagedResult<ProjectDto>> GetAllAsync(ProjectFilterDto filter)
         {
-            IQueryable<Project> query = _context.Projects.AsNoTracking();
+            IQueryable<Project> query = _repository.Query();
 
             if (!string.IsNullOrEmpty(filter.Search))
             {
@@ -81,14 +84,14 @@ namespace SkillConnect.Practice.Services
 
         public async Task<List<string>> GetAllSkillsAsync()
         {
-            return await _context.Projects.SelectMany(x => x.Skills).Distinct().OrderBy(x=>x).ToListAsync();
+            return await _repository.Query().SelectMany(x => x.Skills).Distinct().OrderBy(x=>x).ToListAsync();
         }
 
         public async Task<ProjectStatisticsDto> GetStatisticsAsync()
         {
-            int total = await _context.Projects.CountAsync();
-            int active = await _context.Projects.CountAsync(x => x.IsActive == true);
-            if (!_context.Projects.Any())
+            int total = await _repository.Query().CountAsync();
+            int active = await _repository.Query().CountAsync(x => x.IsActive == true);
+            if (!await _repository.Query().AnyAsync())
             {
                 return new ProjectStatisticsDto
                 {
@@ -108,17 +111,17 @@ namespace SkillConnect.Practice.Services
                 TotalCount = total,
                 ActiveCount = active,
                 InActiveCount = total - active,
-                AvgBudget = await _context.Projects.SumAsync(x => x.Budget) / await _context.Projects.CountAsync(),
-                MaxBudget = await _context.Projects.MaxAsync(x => x.Budget),
-                MinBudget = await _context.Projects.MinAsync(x => x.Budget),
-                TotalBudget = await _context.Projects.SumAsync(x=>x.Budget),
-                Categories = await _context.Projects.GroupBy(x=>x.Category).Select(g=>new CategoryStatisticsDto { Category=g.Key, Count = g.Count(), AverageBudget= g.Average(p=>p.Budget) }).ToListAsync(),
+                AvgBudget = await _repository.Query().SumAsync(x => x.Budget) / await _repository.Query().CountAsync(),
+                MaxBudget = await _repository.Query().MaxAsync(x => x.Budget),
+                MinBudget = await _repository.Query().MinAsync(x => x.Budget),
+                TotalBudget = await _repository.Query().SumAsync(x=>x.Budget),
+                Categories = await _repository.Query().GroupBy(x=>x.Category).Select(g=>new CategoryStatisticsDto { Category=g.Key, Count = g.Count(), AverageBudget= g.Average(p=>p.Budget) }).ToListAsync(),
             };
         }
 
         public async Task<ProjectDto?> GetByIdAsync(int id)
         {
-            var p = await _context.Projects.FirstOrDefaultAsync(x=>x.Id==id);
+            var p = await _repository.Query().FirstOrDefaultAsync(x=>x.Id==id);
             if (p==null)
                 return null;
             return new ProjectDto { Id = p.Id, Category = p.Category, Budget = p.Budget, Title = p.Title, Skills = p.Skills };
@@ -129,14 +132,14 @@ namespace SkillConnect.Practice.Services
             Project entity = new Project { Title = dto.Title, Category = dto.Category,
                 Budget = dto.Budget, Description = dto.Description, OwnerName = dto.OwnerName, Skills = dto.Skills, IsActive=true, CreatedAt = DateTime.UtcNow };
 
-            await _context.Projects.AddAsync(entity);
-            await _context.SaveChangesAsync();
+            _repository.Add(entity);
+            await _unitOfWork.SaveChangesAsync();
             return new ProjectDto { Id=entity.Id, Category = entity.Category, Title = entity.Title, Skills = entity.Skills, Budget=entity.Budget};
         }
 
         public async Task<bool> UpdateAsync(int id, UpdateProjectDto dto)
         {
-            var entity = await _context.Projects.FirstOrDefaultAsync(x=>x.Id==id);
+            var entity = await _repository.GetByIdAsync(id);
             if (entity == null) { return false; }
 
             entity.Title = dto.Title;
@@ -146,46 +149,46 @@ namespace SkillConnect.Practice.Services
             entity.OwnerName = dto.OwnerName;
             entity.Skills = dto.Skills;
 
-            return (await _context.SaveChangesAsync() != 0);
+            return (await _unitOfWork.SaveChangesAsync() != 0);
         }
 
         public async Task<bool> DeleteAsync(int id)
         {
-            var entity = await _context.Projects.FirstOrDefaultAsync(x => x.Id == id);
+            var entity = await _repository.Query().FirstOrDefaultAsync(x => x.Id == id);
             if (entity == null) { return false; }
 
-            _context.Projects.Remove(entity);
-            return (await _context.SaveChangesAsync() != 0);
+            _repository.Remove(entity);
+            return (await _unitOfWork.SaveChangesAsync() != 0);
         }
 
-        public async Task TestTracking(int id)
-        {
-            var entity = await _context.Projects.FirstOrDefaultAsync(x => x.Id == id);
-            if (entity == null)
-                return;
-            Console.WriteLine(_context.Entry(entity).State);
-            entity.Budget = 1;
-            _context.Entry(entity).DetectChanges();
-            Console.WriteLine(_context.Entry(entity).State);
-            await _context.SaveChangesAsync();
-            Console.WriteLine(_context.Entry(entity).State);
+        //public async Task TestTracking(int id)
+        //{
+        //    var entity = await _context.Projects.FirstOrDefaultAsync(x => x.Id == id);
+        //    if (entity == null)
+        //        return;
+        //    Console.WriteLine(_context.Entry(entity).State);
+        //    entity.Budget = 1;
+        //    _context.Entry(entity).DetectChanges();
+        //    Console.WriteLine(_context.Entry(entity).State);
+        //    await _context.SaveChangesAsync();
+        //    Console.WriteLine(_context.Entry(entity).State);
 
-            Console.WriteLine("WITH AS NOTRACKING");
-            entity = await _context.Projects.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
-            Console.WriteLine(_context.Entry(entity).State);
-            entity.Budget = 1;
-            _context.Entry(entity).DetectChanges();
-            Console.WriteLine(_context.Entry(entity).State);
-            await _context.SaveChangesAsync();
-            Console.WriteLine(_context.Entry(entity).State);
-        }
+        //    Console.WriteLine("WITH AS NOTRACKING");
+        //    entity = await _context.Projects.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
+        //    Console.WriteLine(_context.Entry(entity).State);
+        //    entity.Budget = 1;
+        //    _context.Entry(entity).DetectChanges();
+        //    Console.WriteLine(_context.Entry(entity).State);
+        //    await _context.SaveChangesAsync();
+        //    Console.WriteLine(_context.Entry(entity).State);
+        //}
 
         public async Task<List<ProjectDetailsDto>> GetProjectDetailsAsync(int id)
         {
 
-            var members = _context.Projects.Where(x => x.Id == id).SelectMany(x => x.Members);
+            var members = _repository.Query().Where(x => x.Id == id).SelectMany(x => x.Members);
 
-            var details = _context.Projects.Where(x => x.Id == id).Select(x => new ProjectDetailsDto
+            var details = _repository.Query().Where(x => x.Id == id).Select(x => new ProjectDetailsDto
             {
                 Id = x.Id,
                 Title = x.Title,

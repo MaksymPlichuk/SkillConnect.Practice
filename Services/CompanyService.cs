@@ -3,32 +3,34 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SkillConnect.Practice.Data;
 using SkillConnect.Practice.Dtos;
+using SkillConnect.Practice.Models;
+using SkillConnect.Practice.Repositories;
 
 namespace SkillConnect.Practice.Services
 {
     public class CompanyService : ICompanyService
     {
-        private readonly AppDbContext _context;
-        public CompanyService(AppDbContext context)
+        private readonly IRepository<Company> _repository;
+        public CompanyService(IRepository<Company> repository)
         {
-            _context = context;
+            _repository = repository;
         }
 
         public async Task<List<CompanyDto>> GetAllAsync()
         {
-            var dtos = _context.Companies.Include(c => c.Projects).Include(c => c.Profile).Select(c => new CompanyDto
+            var dtos = _repository.Query().Include(c => c.Projects).Include(c => c.Profile).Select(c => new CompanyDto
             {
                 Id = c.Id,
                 Name = c.Name,
-                Profile = new CompanyProfileDto { Id = c.Profile.Id, Description = c.Profile.Description, Website = c.Profile.Website },
-                Projects = new List<ProjectDto> { }
+                Profile = c.Profile == null ? null : new CompanyProfileDto { Id = c.Profile.Id, Description = c.Profile.Description, Website = c.Profile.Website },
+                Projects = c.Projects.Select(x => new ProjectDto { Id = x.Id, Title = x.Title, Budget = x.Budget, Category = x.Category, Skills = x.Skills }).ToList()
             });
             return await dtos.ToListAsync();
         }
 
         public async Task<List<ProjectDto>> GetProjById(int id)
         {
-            var dtos = _context.Companies.Where(c => c.Id == id).SelectMany(c => c.Projects)
+            var dtos = _repository.Query().Where(c => c.Id == id).SelectMany(c => c.Projects)
                 .Select(p => new ProjectDto
                 {
                     Id = p.Id,
