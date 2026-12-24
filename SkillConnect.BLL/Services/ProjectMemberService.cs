@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using SkillConnect.Application.Interfaces;
 using SkillConnect.Practice.Dtos;
 using SkillConnect.Practice.Models;
 using SkillConnect.Practice.Repositories;
@@ -52,18 +52,32 @@ namespace SkillConnect.Practice.Services
 
         public async Task<ProjectDto?> CreateProjectWithMemberAsync(CreateProjectWithMemberDto dto)
         {
-            if (!await _developerRepository.Query().AnyAsync(x => x.Id == dto.DeveloperId)) //додає вже існуюючого Dev до проекту
+            var developer = await _developerRepository.GetByIdAsync(dto.DeveloperId);
+            if (developer == null) //додає вже існуюючого Dev до проекту
                 return null;
 
-            var projEntity = new Project { Budget = dto.Project.Budget, Description = dto.Project.Description, Category = dto.Project.Category, OwnerName = dto.Project.OwnerName, Skills = dto.Project.Skills, CreatedAt = DateTime.UtcNow, IsActive = true, Title=dto.Project.Title };
+            var projEntity = new Project(title: dto.Project.Title,
+                category: dto.Project.Category,
+                budget: dto.Project.Budget,
+                description: dto.Project.Description,
+                ownerName: dto.Project.OwnerName,
+                isActive: true,
+                skills: dto.Project.Skills
+            );
+
             _projectRepository.Add(projEntity);
 
-            var dev = new ProjectMember { DeveloperId = dto.DeveloperId, Role = dto.Role, Project = projEntity };
-            _repository.Add(dev);
+            var member = new ProjectMember
+            {
+                DeveloperId = dto.DeveloperId,
+                Role = dto.Role,
+                Project = projEntity
+            };
+
+            _repository.Add(member);
 
             await _unitOfWork.SaveChangesAsync();
-            return new ProjectDto { Id=projEntity.Id,    Title = projEntity.Title, Budget = projEntity.Budget, Category = projEntity.Category, Skills = projEntity.Skills };
-            
+            return new ProjectDto { Id = projEntity.Id, Title = projEntity.Title, Budget = projEntity.Budget, Category = projEntity.Category, Skills = projEntity.Skills.ToList() };
         }
 
     }

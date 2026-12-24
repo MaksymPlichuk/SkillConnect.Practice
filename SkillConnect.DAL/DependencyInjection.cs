@@ -1,7 +1,10 @@
-﻿using Microsoft.Extensions.DependencyInjection;
-using SkillConnect.Practice.Repositories;
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using SkillConnect.Application.Interfaces;
 using SkillConnect.Infrastructure.Persistance;
+using SkillConnect.Infrastructure.Queries;
+using SkillConnect.Infrastructure.Repositories;
+using SkillConnect.Practice.Repositories;
 namespace SkillConnect.DAL
 {
     public static class DependencyInjection
@@ -13,6 +16,8 @@ namespace SkillConnect.DAL
             services.AddScoped(typeof(IRepository<>), typeof(Repository<>));
             services.AddScoped<IProjectRepository, ProjectRepository>();
             services.AddScoped<IUnitOfWork, UnitOfWork>();
+            services.AddScoped<ICompanyRepository, CompanyRepository>();
+            services.AddScoped<IProjectQueries, ProjectQueries>();
             return services;
         }
     }

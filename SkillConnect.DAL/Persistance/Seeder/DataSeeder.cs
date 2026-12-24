@@ -12,18 +12,18 @@ namespace SkillConnect.Infrastructure.Persistance.Seeder
             {
                 var createdAt = new DateTime(2025, 12, 19, 0, 0, 0, DateTimeKind.Utc);
                 List<Project> projects = new List<Project>
-        {
-            new Project {Title="LinkedIn Clone", Category="Backend", Budget=3000, IsActive = true, Skills = new List<string> { "C#", "PostgreSQL" },CreatedAt= createdAt, Description="Test",},
-            new Project { Title = "Music Platform", Category = "Fullstack", Budget = 4500, IsActive = true, Skills = new List<string> { "C#", "React" }, CreatedAt= createdAt, Description = "Test" },
-            new Project { Title = "Portfolio", Category = "Frontend", Budget = 500, IsActive = false, Skills = new List<string> { "React", "CSS" }, CreatedAt= createdAt, Description = "Test" },
-            new Project { Title = "Chat Application", Category = "Backend", Budget = 2000, IsActive = true, Skills = new List<string> { "C#", "SignalR" }, CreatedAt= createdAt, Description = "Test" },
-            new Project { Title = "Online Shop", Category = "Fullstack", Budget = 6000, IsActive = true, Skills = new List<string> { "C#", "React" }, CreatedAt = createdAt, Description = "Test" },
-            new Project { Title = "Weather App", Category = "Frontend", Budget = 800, IsActive = true, Skills = new List<string> { "TypeScript" },CreatedAt= createdAt, Description = "Test" },
-            new Project { Title = "Banking API", Category = "Backend", Budget = 8000, IsActive = false, Skills = new List<string> { "C#", "PostgreSQL" },CreatedAt= createdAt, Description = "Test" },
-            new Project { Title = "Task Manager", Category = "Fullstack", Budget = 1500, IsActive = true, Skills = new List<string> { "React", "C#" }, CreatedAt = createdAt, Description = "Test" },
-            new Project { Title = "Analytics Dashboard", Category = "Frontend", Budget = 2500, IsActive = true, Skills = new List<string> { "React", "TypeScript" },CreatedAt= createdAt, Description = "Test" },
-            new Project { Title = "Job Platform", Category = "Backend", Budget = 5000, IsActive = true, Skills = new List<string> { "C#", "Redis" }, CreatedAt= createdAt, Description = "Test" }
-        };
+                {
+                    new Project("LinkedIn Clone", "Backend", 3000, "Test", "Admin", true, ["C#", "PostgreSQL"], createdAt: createdAt),
+                    new Project("Music Platform", "Fullstack", 4500, "Test", "Admin", true, ["C#", "React"], createdAt: createdAt),
+                    new Project("Portfolio", "Frontend", 500, "Test", "Admin", false, ["React", "CSS"], createdAt: createdAt),
+                    new Project("Chat Application", "Backend", 2000, "Test", "Admin", true, ["C#", "SignalR"], createdAt: createdAt),
+                    new Project("Online Shop", "Fullstack", 6000, "Test", "Admin", true, ["C#", "React"], createdAt: createdAt),
+                    new Project("Weather App", "Frontend", 800, "Test", "Admin", true, ["TypeScript"], createdAt: createdAt),
+                    new Project("Banking API", "Backend", 8000, "Test", "Admin", false, ["C#", "PostgreSQL"], createdAt: createdAt),
+                    new Project("Task Manager", "Fullstack", 1500, "Test", "Admin", true, ["React", "C#"], createdAt: createdAt),
+                    new Project("Analytics Dashboard", "Frontend", 2500, "Test", "Admin", true, ["React", "TypeScript"], createdAt: createdAt),
+                    new Project("Job Platform", "Backend", 5000, "Test", "Admin", true, ["C#", "Redis"], createdAt: createdAt)
+                };
 
                 await context.Projects.AddRangeAsync(projects);
                 await context.SaveChangesAsync();

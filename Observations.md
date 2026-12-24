@@ -1208,5 +1208,92 @@ Application services не мають Include SelectMany - це EF методи
 тому можна
 -A Створити інтерфейс репозиторію та сам репозиторій у Infrastructre
 -B Створити інтерфейс IQuery та сам Query (який як репозиторій використовуватиме _context) у Infrastructre
+##
+
+## Rich Model +-
+Rich Domain Model спрощує сервіси (або CQRS Command Handlers) і прибирає дублювання бізнес-правил.
+Для повного перетворення на Rich Model треба додати конструктор + зробити set private
+
+Що реально стає простішим
+-Немає розмазаної валідації по різних сервісах.
+Замість того, щоб у 3 різних місцях `(наприклад, ProjectService, AdminService, UpdateProjectHandler)` перевіряти:
+
+```if (!project.IsActive) throw ...;
+if (dto.Budget < 0) throw ...;
+project.Budget = dto.Budget;
+ти пишеш один рядок:
+
+project.ChangeBudget(dto.Budget);
+```
+-Неможливо випадково зламати стан об'єкта.
+Через private set і IReadOnlyCollection компілятор просто не дасть іншому розробнику (або тобі через місяць) написати project.Budget = -100 чи project.Members.Add(...) в обхід перевірки на дублікати.
+
+-Легше читати бізнес-сценарії.
+Хендлер або сервіс перетворюється на коротку інструкцію: дістав → викликав метод → зберіг:
+
+```var project = await _repository.GetByIdWithMembersAsync(id);
+project.AddMember(developerId, role);
+await _unitOfWork.SaveChangesAsync();```
+Простіші юніт-тести.
+Щоб протестувати правило «не можна додати розробника в закритий проєкт», тобі більше не треба мокати репозиторій чи AppDbContext — достатньо створити new Project(...), викликати .Close() і перевірити, що .AddMember(...) кидає виняток.
+
+-Чесний мінус
+Загальний обсяг коду на старті навіть трохи зростає: сам клас Project стає довшим, з'являються приватні конструктори, backing-поля (_members) і додаткові налаштування в EF Core (UsePropertyAccessMode).
+
+**Тому для простого CRUD Rich-модель часто зайва.** Вона починає реально економити час і нерви тоді, коли в проєкті з'являються нетривіальні правила (статуси, обмеження, ліміти, переходи між станами), які не можна довіряти пам'яті розробника.
+
+-До CQRS
+| Критерій | Repository | Queries |
+| :--- | :--- | :--- |
+| **Основне призначення** | Робота з доменними об'єктами | Отримання даних для користувача |
+| **Повертає** | Зазвичай Entity | Зазвичай DTO |
+| **Change Tracking** | За потреби | Зазвичай AsNoTracking |
+| **Змінює стан** | Може | Ні |
+| **Типові методи** | Add, Remove, FindAsync | Select, GroupBy, Pagination |
+| **Реалізація** | Infrastructure | Infrastructure |
+| **Контракт** | Application | Application |
+
+-Чому GetProjectDetailsAsync не порушує Clean Architecture?
+Тут ти плутаєш бізнес-логіку та логіку отримання даних.
+Твій вкладений Select, який формує ProjectDetailsDto, не встановлює бізнес-правила. Він лише визначає, які дані потрібно отримати та в якому вигляді їх повернути.
+
+-Application Usecases
+Ситуація #2 GET із бізнес-правилами
+Уяви, що проєкт приватний і його можуть переглядати лише учасники.
+
+Тоді Application координуватиме:
+```public async Task<ProjectDetailsDto?> GetDetailsAsync(
+    int projectId, int developerId)
+{
+    var member = await _memberRepository
+        .GetByIdAsync(projectId, developerId);
+
+    if (member == null)
+        return null;
+
+    return await _queries.GetByIdAsync(projectId);
+}```
+
+Тут Application уже приймає рішення, чи дозволено виконувати операцію.
+
+Ситуація #3. Зміна даних
+```public async Task<bool> CloseProjectAsync(int id)
+{
+    var project = await _repository.GetByIdAsync(id);
+
+    if (project == null)
+        return false;
+
+    project.Close();
+
+    await _unitOfWork.SaveChangesAsync();
+
+    return true;
+}```
+
+Тут Application:
+1. Отримує сутність через Repository.
+2. Викликає поведінку Domain.
+3. Координує збереження через Unit of Work.
 
 ##
