@@ -2,7 +2,7 @@
 using SkillConnect.Practice.Models;
 using System.Runtime.InteropServices;
 
-namespace SkillConnect.Practice.Data
+namespace SkillConnect.Infrastructure.Persistance.Seeder
 {
     public class DataSeeder
     {

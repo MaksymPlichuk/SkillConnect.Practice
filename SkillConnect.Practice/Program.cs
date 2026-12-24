@@ -1,7 +1,8 @@
 
 using SkillConnect.BLL;
 using SkillConnect.DAL;
-using SkillConnect.Practice.Data;
+using SkillConnect.Infrastructure.Persistance;
+using SkillConnect.Infrastructure.Persistance.Seeder;
 using SkillConnect.Practice.Repositories;
 using SkillConnect.Practice.Services;
 
@@ -17,8 +18,8 @@ builder.Services.AddOpenApi();
 
 
 
-builder.Services.AddDataAccess(builder.Configuration.GetConnectionString("DefaultConnection")!);
-builder.Services.AddBuisnessLogic();
+builder.Services.AddInfrastructure(builder.Configuration.GetConnectionString("DefaultConnection")!);
+builder.Services.AddApplication();
 
 
 

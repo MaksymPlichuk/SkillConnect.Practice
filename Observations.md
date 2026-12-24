@@ -813,3 +813,400 @@ Users/
 | Складна предметна область із великою кількістю правил | Розглянути альтернативи |
 
 ###
+## SOLID
+
+SOLID — це п'ять принципів проєктування об'єктно-орієнтованого програмного забезпечення, спрямованих на спрощення підтримки, розширення та тестування коду.
+
+
+**SOLID** — це п'ять принципів проєктування об'єктно-орієнтованого програмного забезпечення, спрямованих на спрощення підтримки, розширення та тестування коду.
+
+* **S — Single Responsibility Principle** — Одна відповідальність
+* **O — Open/Closed Principle** — Розширення без зміни стабільного коду
+* **L — Liskov Substitution Principle** — Взаємозамінність реалізацій
+* **I — Interface Segregation Principle** — Розділення інтерфейсів
+* **D — Dependency Inversion Principle** — Інверсія залежностей
+
+
+-1. S — Single Responsibility Principle
+Клас повинен мати одну причину для зміни.
+
+Не один метод, не одне поле, а **одну логічну відповідальність**.
+Порушення SRP
+public class UserService
+{
+    public void Register() { }
+    public void GenerateJwt() { }
+    public void SendEmail() { }
+    public void ResizeAvatar() { }
+    public void GeneratePdfReport() { }
+}
+
+-2. O — Open/Closed Principle
+Компонент має бути відкритим для розширення, але закритим для модифікації.
+
+-3. L — Liskov Substitution Principle
+Реалізації базового типу повинні бути взаємозамінними без порушення очікуваної поведінки програми.
+-4. I — Interface Segregation Principle
+Клієнт не повинен залежати від методів, які йому не потрібні.
+-5. D — Dependency Inversion Principle
+Найважливіший принцип для розуміння Clean Architecture.
+Він складається з двох ідей:
+1. Високорівнева бізнес-логіка не повинна безпосередньо залежати від низькорівневих реалізацій.
+2. Деталі реалізації повинні залежати від **абстракцій**, а не навпаки.
+
+-Високорівнева бізнес-логіка (RegistrationService) не повинна залежати від низькорівневих деталей реалізації (SmtpEmailSender, база даних, зовнішні API).
+-Обидва модулі мають залежати від абстракції (інтерфейсу IEmailSender), а сама абстракція має належати високорівневому шару.
+
+А Infrastructure може реалізувати її через SMTP, зовнішній API або тестову реалізацію.
+
+```mermaid
+flowchart TD
+    subgraph ThreeLayer["Традиційна 3-Layer"]
+        BLL["BLL<br/>RegistrationService"] -->|Project Reference| DAL["DAL / Infrastructure<br/>IEmailSender + SmtpEmailSender"]
+    end
+
+    subgraph DI["Dependency Inversion"]
+        Infra["Infrastructure<br/>SmtpEmailSender"] -->|Project Reference| App["Application<br/>IEmailSender + RegistrationService"]
+    end
+
+```
+```
+Проєкт: Application (немає using Infrastructure)
+public interface IEmailSender
+{
+    Task SendAsync(string to, string subject, string body);
+}
+
+public class RegistrationService(IEmailSender emailSender)
+{
+    public async Task RegisterAsync(string email)
+    {
+        // Логіка реєстрації...
+        await emailSender.SendAsync(email, "Welcome", "...");
+    }
+}
+
+// Проєкт: Infrastructure (має ProjectReference на Application)
+using Application;
+
+public class SmtpEmailSender : IEmailSender
+{
+    public Task SendAsync(string to, string subject, string body)
+    {
+        // Робота з SMTP...
+        return Task.CompletedTask;
+    }
+}
+```
+
+-Чому взагалі існує DIP?
+
+DIP потрібен, щоб важливі бізнес-правила не залежали від мінливих технічних деталей.
+
+Наприклад:
+Бізнес-логіка	Технічна реалізація
+Створити проєкт	EF Core
+Зареєструвати користувача	ASP.NET Identity
+Надіслати сповіщення	SignalR
+Опублікувати подію	RabbitMQ
+Отримати кешовані дані	Redis
+Надіслати лист	SMTP
+Якщо ти заміниш RabbitMQ, Redis або PostgreSQL, правила роботи соціальної мережі не повинні через це змінитися без необхідності.
+
+| Твоя 3-Layer | Clean Architecture |
+| :--- | :--- |
+| **BLL**<br>↓<br>**DAL**<br>`IRepository`<br>`Repository`<br>`Entities`<br>`DbContext`<br><br>*Бізнес-логіка залежить від шару доступу до даних.* | **Infrastructure**<br>`Repository`<br>`DbContext`<br>↓<br>**Application**<br>`IRepository`<br>`Use Cases`<br>↓<br>**Domain**<br><br>*Технічна реалізація залежить від бізнес-контрактів.* |
+
+```mermaid
+flowchart TD
+    subgraph ThreeLayer["Твоя 3-Layer"]
+        BLL["BLL"] --> DAL["DAL<br/>IRepository<br/>Repository<br/>Entities<br/>DbContext"]
+    end
+
+    subgraph CleanArch["Clean Architecture"]
+        Infra["Infrastructure<br/>Repository<br/>DbContext"] --> App["Application<br/>IRepository<br/>Use Cases"]
+        App --> Domain["Domain"]
+    end
+``` 
+
+| Layer | Основне питання | Відповідальність |
+| :--- | :--- | :--- |
+| **Domain** | Які правила має наша система? | Entities, інваріанти, бізнес-поведінка |
+| **Application** | Що система повинна виконати? | Use Cases, DTO, інтерфейси, координація |
+| **Infrastructure** | Як це технічно виконати? | EF Core, PostgreSQL, Redis, RabbitMQ, зовнішні інтеграції |
+| **API** | Як зовнішній світ взаємодіє із системою? | Controllers, HTTP, Middleware, Composition Root |
+
+Наприклад, створення проєкту з учасником:
+- Domain: визначає, яким може бути коректний проєкт та за яких умов дозволено додавати учасника.
+- Application: отримує запит, перевіряє існування розробника через контракт репозиторію, створює сутності, координує збереження.
+- Infrastructure: виконує реальні SQL-запити через EF Core.
+- API: приймає POST-запит та повертає відповідний HTTP-код.
+
+##  
+
+## Основна ідея Clean Architecture
+підхід до організації програмного забезпечення, за якого бізнес-правила знаходяться в центрі системи, а технології, що забезпечують її роботу, — зовні.
+**Тобто Бізнес логіка не змінюється при зміні технологій**
+
+Dependency Rule
+Головне правило Clean Architecture:
+
+Внутрішні шари не повинні залежати від зовнішніх.
+Domain не повинен знати про Application, Infrastructure або API.
+
+Application не повинен знати про конкретні реалізації Infrastructure.
+
+Зовнішні шари, навпаки, можуть використовувати внутрішні.
+
+
+-Domain Layer
+Ядро всієї системи
+Domain — це представлення предметної області (Business Domain) у коді.
+Domain містить:
+- Entities.
+- Value Objects.
+- Enums.
+- Domain Events.
+- Domain Services.
+- Бізнес-правила та інваріанти.
+- Доменні винятки.
+Він не повинен залежати від ASP.NET Core, EF Core, PostgreSQL, MediatR або інших технічних деталей.
+
+-Rich Domain Model
+Anemic Domain Models — об'єктами, що зберігають дані без суттєвої бізнес-поведінки.
+
+Зараз будь-який сервіс може виконати:
+project.Budget = -5000;
+Rich Domain Model - об'єкт який керує своїм станом
+```public class Project
+{
+    public int Id { get; private set; }
+    public string Title { get; private set; } = "";
+    public decimal Budget { get; private set; }
+    public bool IsActive { get; private set; }
+
+    private Project() { }
+
+    public Project(string title, decimal budget)
+    {
+        if (string.IsNullOrWhiteSpace(title))
+            throw new ArgumentException("Invalid title");
+
+        Title = title;
+        ChangeBudget(budget);
+        IsActive = true;
+    }
+
+    public void ChangeBudget(decimal budget)
+    {
+        if (budget < 0)
+            throw new ArgumentException("Invalid budget");
+
+        Budget = budget;
+    }
+
+    public void Close()
+    {
+        IsActive = false;
+    }
+}
+```
+Тепер зміна стану відбувається через визначену поведінку.
+`var project = new Project("Backend API", 1500);
+project.ChangeBudget(2000);`
+
+-Що таке Інваріант — правило, яке повинно зберігатися протягом існування коректної сутності.
+
+-Value Objects
+На відміну від Entity, Value Object визначається своїм значенням, а не ID.
+Entity	Value Object
+User	Email
+Project	Money
+Message	DateRange
+Job	Address
+Наприклад, два об'єкти Money з однаковою сумою та валютою можуть вважатися рівними за значенням.
+`public record Money(decimal Amount, string Currency);`
+
+-Application Layer
+Координатор бізнес-операцій
+Якщо Domain визначає правила системи, то Application визначає, які операції може виконувати користувач або інша система.
+Такі операції називають Use Cases.
+
+Наприклад:
+- RegisterUser.
+- CreatePost.
+- SendConnectionRequest.
+- AcceptConnectionRequest.
+- CreateProjectWithMember.
+- GetProjectDetails.
+Application зазвичай містить:
+- Use Cases або Application Services.
+- Interfaces.
+- DTOs.
+- Валідацію вхідних даних.
+- Mapping.
+- Координацію транзакцій.
+- Commands та Queries після впровадження CQRS.
+
+-Domain Logic vs Application Logic
+
+Це принципово різні речі.
+
+| Domain Logic | Application Logic |
+| :--- | :--- |
+| Бюджет не може бути від'ємним | Отримати проєкт із репозиторію |
+| Закритий проєкт не приймає учасників | Знайти розробника за ID |
+| Запрошення не можна прийняти двічі | Викликати метод Accept() |
+| Правила зміни статусу | Зберегти зміни |
+| Контроль коректного стану | Перетворити результат на DTO |
+
+``` public async Task<bool> ChangeBudgetAsync(int projectId, decimal newBudget)
+{
+    var project = await _repository.GetByIdAsync(projectId);
+
+    if (project == null)
+        return false;
+
+    project.ChangeBudget(newBudget);
+
+    await _unitOfWork.SaveChangesAsync();
+
+    return true;
+}
+```
+*Application не вирішує, який бюджет допустимий. Він доручає це Domain.
+При цьому Domain нічого не знає про отримання сутності з репозиторію або збереження в PostgreSQL.*
+
+Куди потрапляють Repository Interfaces - у Application
+Тепер визначимо контракт :
+```public interface IProjectRepository
+{
+    Task<Project?> GetByIdAsync(int id);
+
+    void Add(Project project);
+
+    void Remove(Project project);
+}
+```
+
+У цьому контракті немає:
+- DbSet;
+- DbContext;
+Application визначає, що йому потрібно отримати, але не визначає, як реалізація отримає ці дані.
+У деяких реалізаціях Clean Architecture або DDD контракти репозиторіїв розміщують у Domain.
+
+-Infrastructure Layer
+Реалізація технічних деталей
+Infrastructure реалізує контракти внутрішніх шарів.
+
+Типові компоненти:
+- EF Core та DbContext.
+- Fluent API configurations.
+- Migrations.
+- Реалізації Repository.
+- Реалізація Unit of Work.
+- Redis.
+- RabbitMQ.
+- Поштові сервіси.
+- Інтеграція з файловими сховищами.
+- Реалізація автентифікаційних механізмів.
+
+
+-Presentation Layer (API)
+Точка входу в систему
+Цей шар **практично не змінився порівняно з 3-Layer.**
+
+Він містить:
+- Controllers.
+- Middleware.
+- HTTP Requests та Responses.
+- Authentication та Authorization configuration.
+- Swagger/OpenAPI.
+- Composition Root.
+- HTTP-specific DTO за необхідності.
+Контролер повинен отримати запит, викликати Use Case і перетворити результат на HTTP-відповідь.
+
+# Project References
+
+```mermaid
+flowchart TD
+    API["API"]
+    Infra["Infrastructure"]
+    App["Application"]
+    Domain["Domain"]
+
+    API -.->|DI wiring| Infra
+    API --> App
+    Infra --> App
+    Infra --- Domain
+    App --> Domain
+```
+
+-Ось навіщо потрібен DIP: він дозволяє змінювати реалізації та тестувати бізнес-логіку незалежно від конкретної інфраструктури.
+| **ConnectionService**<br>Application | |
+| :---: | :---: |
+| ↓ | |
+| **INotificationPublisher**  | **INotificationPublisher** |
+| ↑ | ↑ |
+| **RabbitMqNotificationPublisher**<br>Production | **InMemoryNotificationPublisher**<br>Unit Test |
+##
+## Структура на Clean Architecture
+
+SkillConnect.sln
+│
+├── SkillConnect.Domain/
+│   ├── Entities/
+│   ├── Enums/
+│   ├── ValueObjects/
+│   └── Exceptions/
+│
+├── SkillConnect.Application/
+│   ├── Interfaces/
+│   ├── DTOs/
+│   ├── Services/
+│   └── DependencyInjection.cs
+│
+├── SkillConnect.Infrastructure/
+│   ├── Persistence/
+│   │   ├── AppDbContext.cs
+│   │   ├── Configurations/
+│   │   └── Migrations/
+│   ├── Repositories/
+│   ├── Queries/
+│   └── DependencyInjection.cs
+│
+└── SkillConnect.API/
+    ├── Controllers/
+    ├── Middleware/
+    ├── Program.cs
+    └── appsettings.json
+
+-Project Reference
+| Проєкт | Залежить від |
+| :--- | :--- |
+| **Domain** | Жодного іншого шару |
+| **Application** | Domain |
+| **Infrastructure** | Application, Domain |
+| **API** | Application, Infrastructure |
+
+
+-Недоліки Clean Architecture
+| Недолік | Наслідок |
+| :--- | :--- |
+| Більше абстракцій | Більше інтерфейсів і реалізацій |
+| Складніша структура | Вищий поріг входження для команди |
+| Mapping | Додаткове перетворення даних |
+| Складніші контракти | Потрібно заздалегідь розуміти потреби Use Cases |
+| Надмірне застосування | Boilerplate та штучне дроблення простого коду |
+
+*Clean Architecture виправдана, коли користь від незалежності бізнес-логіки, тестованості та розвитку функціоналу перевищує вартість додаткової складності.
+
+##
+## Fix після переходу на Clean Architecture
+
+Application services не мають Include SelectMany - це EF методи
+тому можна
+-A Створити інтерфейс репозиторію та сам репозиторій у Infrastructre
+-B Створити інтерфейс IQuery та сам Query (який як репозиторій використовуватиме _context) у Infrastructre
+
+##

@@ -1,5 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
-using SkillConnect.Practice.Data;
+using SkillConnect.Infrastructure.Persistance;
 
 namespace SkillConnect.Practice.Repositories
 {

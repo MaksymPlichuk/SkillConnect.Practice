@@ -19,4 +19,9 @@
 	  <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.15" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\SkillConnect.BLL\SkillConnect.Application.csproj" />
+    <ProjectReference Include="..\SkillConnect.Domain\SkillConnect.Domain.csproj" />
+  </ItemGroup>
+
 </Project>

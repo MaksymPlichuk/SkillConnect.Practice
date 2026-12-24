@@ -1,7 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using SkillConnect.Practice.Models;
 
-namespace SkillConnect.Practice.Data.Configurations
+namespace SkillConnect.Infrastructure.Persistance.Configurations
 {
     public class DeveloperConfiguration : IEntityTypeConfiguration<Developer>
     {

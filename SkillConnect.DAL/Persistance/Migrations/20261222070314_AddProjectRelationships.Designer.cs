@@ -6,15 +6,16 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
-using SkillConnect.Practice.Data;
+using SkillConnect.Infrastructure.Persistance;
+
 
 #nullable disable
 
 namespace SkillConnect.Practice.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261222122633_ProjectMemberCompositeKey")]
-    partial class ProjectMemberCompositeKey
+    [Migration("20261222070314_AddProjectRelationships")]
+    partial class AddProjectRelationships
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -36,12 +37,11 @@ namespace SkillConnect.Practice.Migrations
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
+                        .HasColumnType("text");
 
                     b.HasKey("Id");
 
-                    b.ToTable("Companies");
+                    b.ToTable("Company");
                 });
 
             modelBuilder.Entity("SkillConnect.Practice.Models.CompanyProfile", b =>
@@ -57,20 +57,18 @@ namespace SkillConnect.Practice.Migrations
 
                     b.Property<string>("Description")
                         .IsRequired()
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)");
+                        .HasColumnType("text");
 
                     b.Property<string>("Website")
                         .IsRequired()
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)");
+                        .HasColumnType("text");
 
                     b.HasKey("Id");
 
                     b.HasIndex("CompanyId")
                         .IsUnique();
 
-                    b.ToTable("CompanyProfiles");
+                    b.ToTable("CompanyProfile");
                 });
 
             modelBuilder.Entity("SkillConnect.Practice.Models.Developer", b =>
@@ -83,12 +81,11 @@ namespace SkillConnect.Practice.Migrations
 
                     b.Property<string>("Fullname")
                         .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
+                        .HasColumnType("text");
 
                     b.HasKey("Id");
 
-                    b.ToTable("Developers");
+                    b.ToTable("Developer");
                 });
 
             modelBuilder.Entity("SkillConnect.Practice.Models.Project", b =>
@@ -100,8 +97,7 @@ namespace SkillConnect.Practice.Migrations
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
                     b.Property<decimal>("Budget")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)");
+                        .HasColumnType("numeric");
 
                     b.Property<string>("Category")
                         .IsRequired()
@@ -130,8 +126,7 @@ namespace SkillConnect.Practice.Migrations
 
                     b.Property<string>("Title")
                         .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                        .HasColumnType("text");
 
                     b.HasKey("Id");
 
@@ -142,25 +137,29 @@ namespace SkillConnect.Practice.Migrations
 
             modelBuilder.Entity("SkillConnect.Practice.Models.ProjectMember", b =>
                 {
-                    b.Property<int>("ProjectId")
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
                     b.Property<int>("DeveloperId")
                         .HasColumnType("integer");
 
-                    b.Property<int>("Id")
+                    b.Property<int>("ProjectId")
                         .HasColumnType("integer");
 
                     b.Property<string>("Role")
                         .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("character varying(50)");
+                        .HasColumnType("text");
 
-                    b.HasKey("ProjectId", "DeveloperId");
+                    b.HasKey("Id");
 
                     b.HasIndex("DeveloperId");
 
-                    b.ToTable("ProjectMembers");
+                    b.HasIndex("ProjectId");
+
+                    b.ToTable("ProjectMember");
                 });
 
             modelBuilder.Entity("SkillConnect.Practice.Models.CompanyProfile", b =>
@@ -178,8 +177,7 @@ namespace SkillConnect.Practice.Migrations
                 {
                     b.HasOne("SkillConnect.Practice.Models.Company", "Company")
                         .WithMany("Projects")
-                        .HasForeignKey("CompanyId")
-                        .OnDelete(DeleteBehavior.SetNull);
+                        .HasForeignKey("CompanyId");
 
                     b.Navigation("Company");
                 });

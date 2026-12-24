@@ -1,6 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
-using SkillConnect.Practice.Data;
-using SkillConnect.Practice.Dtos;
+﻿using SkillConnect.Practice.Dtos;
 using SkillConnect.Practice.Models;
 using SkillConnect.Practice.Repositories;
 

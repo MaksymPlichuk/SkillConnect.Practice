@@ -3,21 +3,19 @@ using System;
 using System.Collections.Generic;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
-using SkillConnect.Practice.Data;
+using SkillConnect.Infrastructure.Persistance;
+
 
 #nullable disable
 
 namespace SkillConnect.Practice.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261222094141_AddDbSets")]
-    partial class AddDbSets
+    partial class AppDbContextModelSnapshot : ModelSnapshot
     {
-        /// <inheritdoc />
-        protected override void BuildTargetModel(ModelBuilder modelBuilder)
+        protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
             modelBuilder
@@ -142,27 +140,23 @@ namespace SkillConnect.Practice.Migrations
 
             modelBuilder.Entity("SkillConnect.Practice.Models.ProjectMember", b =>
                 {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
+                    b.Property<int>("ProjectId")
                         .HasColumnType("integer");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
                     b.Property<int>("DeveloperId")
                         .HasColumnType("integer");
 
-                    b.Property<int>("ProjectId")
+                    b.Property<int>("Id")
                         .HasColumnType("integer");
 
                     b.Property<string>("Role")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
 
-                    b.HasKey("Id");
+                    b.HasKey("ProjectId", "DeveloperId");
 
                     b.HasIndex("DeveloperId");
-
-                    b.HasIndex("ProjectId");
 
                     b.ToTable("ProjectMembers");
                 });

@@ -2,7 +2,7 @@
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using SkillConnect.Practice.Models;
 
-namespace SkillConnect.Practice.Data.Configurations
+namespace SkillConnect.Infrastructure.Persistance.Configurations
 {
     public class ProjectMemberConfiguration : IEntityTypeConfiguration<ProjectMember>
     {

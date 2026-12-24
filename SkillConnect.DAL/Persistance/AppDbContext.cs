@@ -1,7 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using SkillConnect.Practice.Models;
 
-namespace SkillConnect.Practice.Data
+namespace SkillConnect.Infrastructure.Persistance
 {
     public class AppDbContext : DbContext
     {
