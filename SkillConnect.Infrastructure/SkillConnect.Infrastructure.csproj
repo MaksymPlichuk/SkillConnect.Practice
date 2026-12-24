@@ -20,7 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\SkillConnect.BLL\SkillConnect.Application.csproj" />
+    <ProjectReference Include="..\SkillConnect.Application\SkillConnect.Application.csproj" />
     <ProjectReference Include="..\SkillConnect.Domain\SkillConnect.Domain.csproj" />
   </ItemGroup>
 

@@ -22,8 +22,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\SkillConnect.BLL\SkillConnect.Application.csproj" />
-    <ProjectReference Include="..\SkillConnect.DAL\SkillConnect.Infrastructure.csproj" />
+    <ProjectReference Include="..\SkillConnect.Application\SkillConnect.Application.csproj" />
+    <ProjectReference Include="..\SkillConnect.Infrastructure\SkillConnect.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,6 +1,6 @@
 <Solution>
-  <Project Path="SkillConnect.BLL/SkillConnect.Application.csproj" Id="c58a49e7-e601-46eb-9e70-7868463cd0ba" />
-  <Project Path="SkillConnect.DAL/SkillConnect.Infrastructure.csproj" Id="b14368f7-b34d-4bbc-a13a-591c32a5f6c3" />
+  <Project Path="SkillConnect.Application/SkillConnect.Application.csproj" Id="c58a49e7-e601-46eb-9e70-7868463cd0ba" />
+  <Project Path="SkillConnect.Infrastructure/SkillConnect.Infrastructure.csproj" Id="b14368f7-b34d-4bbc-a13a-591c32a5f6c3" />
   <Project Path="SkillConnect.Domain/SkillConnect.Domain.csproj" Id="fd9214b3-44b6-414c-8cdc-7f6ca88e3bb0" />
   <Project Path="SkillConnect.Practice/SkillConnect.API.csproj" />
 </Solution>
