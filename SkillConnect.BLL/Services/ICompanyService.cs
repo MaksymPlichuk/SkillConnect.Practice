@@ -1,6 +1,4 @@
-﻿using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
-using SkillConnect.Practice.Dtos;
+﻿using SkillConnect.Practice.Dtos;
 
 namespace SkillConnect.Practice.Services
 {

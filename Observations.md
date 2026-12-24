@@ -538,3 +538,278 @@ EF Core уже реалізовує ідеї Repository та Unit of Work. Це 
 
 
 ##
+
+## Архітектура програмного забезпечення
+найважливіше не навчитися розкидати класи по різних проєктах, а зрозуміти напрямок залежностей, відповідальність шарів та причини виникнення архітектурних проблем
+
+Архітектура визначає:
+- З яких компонентів складається система.
+- За що відповідає кожен компонент.
+- Як компоненти взаємодіють між собою.
+- Які залежності між ними дозволені.
+- Наскільки легко систему змінювати, тестувати та розширювати.
+
+
+#Що таке Monolithic Architecture?
+Твій поточний SkillConnect.Practice — монолітний застосунок.
+
+Усі його функції знаходяться в одному backend-застосунку, який можна розгортати як єдине ціле.
+
+При цьому моноліт може використовувати:
+- 3-Layer Architecture;
+- Clean Architecture;
+- CQRS;
+- DDD;
+- Modular Monolith.
+Тобто моноліт — не протилежність Clean Architecture. Це різні характеристики системи.
+
+
+
+#3-Layer Architecture
+3-Layer Architecture — архітектурний підхід, який розділяє застосунок на три логічні шари.
+
+**Presentation Layer** Відповідає за взаємодію із зовнішнім світом.
+
+У твоєму випадку це ASP.NET Core Web API
+
+Відповідальність:
+- Приймати HTTP-запити.
+- Виконувати Model Binding.
+- Перевіряти коректність формату вхідних даних.
+- Викликати необхідний сервіс.
+- Повертати HTTP Status Codes.
+- Налаштовувати middleware, DI та маршрутизацію.
+Приклад:
+
+Зверни увагу, що контролер не знає:
+- Як побудована таблиця Projects.
+- Яку БД ми використовуємо.
+- Який SQL-запит буде виконано.
+- Як отриманий DTO формується із сутності.
+І він не повинен цього знати.
+
+*Це називається Separation of Concerns (SoC) — розділення відповідальності.*
+
+**Business Logic Layer**
+BLL — шар, який визначає, що повинна робити програма та за якими правилами.
+
+Наприклад, у твоїй майбутній професійній соціальній мережі:
+- Користувач не може надіслати запрошення самому собі.
+- Не можна двічі надіслати однакове запрошення.
+- Лише автор допису може його редагувати.
+- Відгукнутися на закриту вакансію не можна.
+- Видалення проєкту може залежати від його статусу та прав користувача.
+-
+**Data Access Layer**
+DAL відповідає за отримання, збереження та представлення даних для роботи з базою.
+
+Типовий вміст:
+- Entities.
+- DbContext.
+- Entity configurations.
+- Migrations.
+- Repositories.
+- Unit of Work.
+- Запити до БД.
+- Data Seeder.
+
+
+Що таке Circular Dependency?
+Уяви, що в DAL ти захотів використати ProjectDto, який знаходиться в BLL.
+BLL залежить від DAL, а DAL залежить від BLL.
+У випадку циклічних Project References стандартна система збирання .NET не зможе коректно зібрати таку структуру.
+
+Виносимо DI у Layers
+`using Microsoft.Extensions.DependencyInjection;`
+```public static class DependencyInjection
+{
+    public static IServiceCollection AddDataAccess(this IServiceCollection services, string connectionString)
+    {
+        services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
+
+        services.AddScoped(typeof(IRepository<>), typeof(Repository<>));
+        services.AddScoped<IProjectRepository, ProjectRepository>();
+        services.AddScoped<IUnitOfWork, UnitOfWork>();
+        return services;
+    }
+}
+```
+
+
+`builder.Services.AddDataAccess(builder.Configuration.GetConnectionString("DefaultConnection")!);
+builder.Services.AddBusinessLogic();`
+Тепер саме Program.cs визначає, як поєднати всі частини застосунку.
+Це місце називається **Composition Root**.
+##
+## Coupling та Cohesion
+Coupling — зв'язаність
+Показує, наскільки сильно один компонент залежить від іншого.
+
+Cohesion — внутрішня згуртованість
+Показує, наскільки логічно пов'язані обов'язки всередині одного компонента.
+
+Наприклад, створення класу UserService, який одночасно:
+- Реєструє користувачів.
+- Генерує JWT.
+- Надсилає електронні листи.
+- Обробляє фотографії.
+- Керує підписками.
+- Створює дописи.
+Це низька cohesion, оскільки клас має забагато різних причин для зміни.
+
+Наша *мета — зменшувати зайву зв'язаність та підвищувати згуртованість компонентів.*
+
+##
+### Основні недоліки 3-Layer Architecture
+-Найголовніший архітектурний недолік.
+
+У твоєму коді:
+public class ProjectService : IProjectService
+{
+    private readonly IProjectRepository _repository;
+}
+
+Може здатися, що бізнес-логіка не залежить від DAL, бо ми використовуємо інтерфейс.
+Але де знаходиться IProjectRepository?
+У DAL.
+Тобто BLL повинен мати Project Reference на DAL.
+
+Microsoft прямо виділяє *залежність бізнес-логіки від нижнього шару та його деталей реалізації як недолік традиційної Layered Architecture*.
+
+-Як це виправляє Clean Architecture?
+
+| 3-Layer | Clean Architecture |
+| :--- | :--- |
+| **BLL**<br>↓ *Залежить від*<br>**DAL**<br>`IRepository`<br>`Repository` | **Infrastructure**<br>`Repository`<br>↓ *Залежить від*<br>**Application Core**<br>`IRepository` |
+
+```mermaid
+flowchart LR
+    subgraph ThreeLayer["3-Layer"]
+        BLL["BLL"] -->|Залежить від| DAL["DAL<br/>IRepository<br/>Repository"]
+    end
+
+    subgraph CleanArch["Clean Architecture"]
+        Infra["Infrastructure<br/>Repository"] -->|Залежить від| Core["Application Core<br/>IRepository"]
+    end
+```
+
+Змінюється саме напрямок залежності вихідного коду. Infrastructure реалізує контракт, визначений внутрішнім шаром. 
+Це і є ідея Dependency Inversion Principle
+
+
+-Fat Services
+У міру розвитку застосунку сервіс може перетворитися на величезний клас:
+```UserService
+├── RegisterAsync()
+├── LoginAsync()
+├── UpdateProfileAsync()
+├── ChangePasswordAsync()
+├── AddConnectionAsync()
+├── AcceptConnectionAsync()
+├── BlockUserAsync()
+├── UploadPhotoAsync()
+├── GetRecommendationsAsync()
+└── ... ще 30 методів
+```
+
+3-Layer Architecture сама по собі не визначає, як декомпозувати бізнес-операції.
+Виникають класи із сотнями або тисячами рядків, яких складно підтримувати.
+Це одна із причин, чому розробники використовують CQRS та Vertical Slice Architecture, хоча така проблема також вирішується грамотним розділенням сервісів у звичайній 3-Layer.
+
+
+-Anemic Domain Model
+Поширений спосіб організації бізнес-логіки, при якому сутності є лише контейнерами даних:
+```public class Project
+{
+    public int Id { get; set; }
+    public decimal Budget { get; set; }
+    public bool IsActive { get; set; }
+}
+```
+
+
+Усі правила знаходяться в сервісах.
+
+Але можна перенести важливе бізнес-правило безпосередньо в сутність:
+```C#
+public class Project
+{
+    public decimal Budget { get; private set; }
+
+    public void ChangeBudget(decimal newBudget)
+    {
+        if (newBudget < 0)
+            throw new ArgumentException("Invalid budget");
+
+        Budget = newBudget;
+    }
+}
+```
+
+
+Тепер сутність сама контролює власний коректний стан.
+Це елемент Rich Domain Model, який надалі розглянемо при вивченні DDD.
+Водночас Anemic Domain Model не є автоматично поганим рішенням для простого CRUD-застосунку.
+
+-Зміни розкидані по шарах а не за фічами
+
+За шарами
+```
+Controllers/
+        ├ Users
+        ├ Posts
+        └ Comments
+
+        Services/
+        ├ Users
+        ├ Posts
+        └ Comments
+
+        Repositories/
+        ├ Users
+        ├ Posts
+        └ Comments
+
+За фічами
+Users/
+        ├ Controller
+        ├ Service
+        └ Data
+
+        Posts/
+        ├ Controller
+        ├ Service
+        └ Data
+
+        Comments/
+        ├ Controller
+        ├ Service
+        └ Data
+```
+
+- Надлишкова абстракція
+Іноді виклик проходить такий шлях:
+```Controller
+    → Service
+        → IRepository
+            → Repository
+                → DbSet
+                    → Database
+ ```
+
+
+А сервіс при цьому не містить жодної бізнес-логіки і просто перенаправляє виклик.
+Збільшення кількості шарів та абстракцій не завжди покращує архітектуру. Іноді це лише збільшує кількість коду, який потрібно підтримувати.
+
+-Коли варто використовувати 3-Layer Architecture?
+
+| Сценарій | Доцільність |
+| :--- | :--- |
+| CRUD-застосунок | Висока |
+| Невеликий інтернет-магазин | Висока |
+| Backend невеликої команди | Висока |
+| Складна бізнес-логіка | Залежить від реалізації |
+| Великий довгостроковий проєкт | Потрібна декомпозиція |
+| Складна предметна область із великою кількістю правил | Розглянути альтернативи |
+
+###
