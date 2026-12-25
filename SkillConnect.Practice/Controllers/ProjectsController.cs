@@ -1,5 +1,13 @@
-﻿using Microsoft.AspNetCore.Http;
+﻿using MediatR;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using SkillConnect.Application.Features.Projects.Commands.CloseProject;
+using SkillConnect.Application.Features.Projects.Commands.CreateProjectWithMember;
+using SkillConnect.Application.Features.Projects.Commands.UpdateProject;
+using SkillConnect.Application.Features.Projects.Queries;
+using SkillConnect.Application.Features.Projects.Queries.GetProjectById;
+using SkillConnect.Application.Features.Projects.Queries.GetProjectDetails;
+using SkillConnect.Application.Features.Projects.Queries.GetProjects;
 using SkillConnect.Practice.Dtos;
 using SkillConnect.Practice.Services;
 
@@ -11,27 +19,29 @@ namespace SkillConnect.Practice.Controllers
     {
         private readonly IProjectService _service;
         private readonly IProjectMemberService _memberService;
+        private readonly ISender _sender;
 
-        public ProjectsController(IProjectService service, IProjectMemberService memberService)
+        public ProjectsController(IProjectService service, IProjectMemberService memberService, ISender sender)
         {
             _service = service;
             _memberService = memberService;
+            _sender = sender;
         }
 
         [HttpGet]
-        public async Task<IActionResult> GetAll([FromQuery] ProjectFilterDto filter)
+        public async Task<IActionResult> GetAll([FromQuery] ProjectFilterDto filter, CancellationToken cancellationToken)
         {
-            if (filter.Page < 1 || filter.PageSize < 1 || filter.PageSize > 100)
+            if (filter.Page < 1 || filter.PageSize < 1 || filter.PageSize > 100) //у майбутньому змінити через Fluent Validation
             {
                 return BadRequest("Invalid pagination parameters");
             }
-            return Ok(await _service.GetAllAsync(filter));
+            return Ok(await _sender.Send(new GetProjectsQuery(filter),cancellationToken));
         }
 
         [HttpGet("{id}")]
-        public async Task<IActionResult> GetById([FromRoute] int id)
+        public async Task<IActionResult> GetById([FromRoute] int id, CancellationToken cancellationToken)
         {
-            var project = await _service.GetByIdAsync(id);
+            var project = await _sender.Send(new GetProjectByIdQuery(id), cancellationToken);
             if (project == null)
                 return NotFound();
             return Ok(project);
@@ -57,7 +67,7 @@ namespace SkillConnect.Practice.Controllers
         [HttpPut]
         public async Task<IActionResult> UpdateProject([FromForm] UpdateProjectDto dto)
         {
-            return Ok(await _service.UpdateAsync(dto.Id, dto));
+            return Ok(await _sender.Send(new UpdateProjectCommand(dto.Id,dto)));
         }
         [HttpDelete]
         public async Task<IActionResult> DeleteProject(int id)
@@ -72,9 +82,9 @@ namespace SkillConnect.Practice.Controllers
         //}
 
         [HttpGet("{id}/details")]
-        public async Task<IActionResult> GetDetailsById(int id)
+        public async Task<IActionResult> GetDetailsById(int id, CancellationToken cancellationToken)
         {
-            return Ok(await _service.GetProjectDetailsAsync(id));
+            return Ok(await _sender.Send(new GetProjectDetailsQuery(id), cancellationToken));
         }
         //[HttpPost("{id}/details")]
         //public async Task<IActionResult> CreateDevById([FromRoute] int id, [FromBody] ProjectMemberDto)//fix
@@ -94,10 +104,18 @@ namespace SkillConnect.Practice.Controllers
         }
 
         [HttpPost("with-member")]
-        public async Task<IActionResult> CreateProjectWithMember(CreateProjectWithMemberDto dto)
+        public async Task<IActionResult> CreateProjectWithMember(CreateProjectWithMemberDto dto, CancellationToken cancellationToken)
         {
-            var res = await _memberService.CreateProjectWithMemberAsync(dto);
+            var res = await _sender.Send(new CreateProjectWithMemberCommand(dto), cancellationToken);
             if (res == null)
+                return BadRequest();
+            return Ok(res);
+        }
+        [HttpPost("close/{id}")]
+        public async Task<IActionResult> CloseProject(int id, CancellationToken cancellationToken)
+        {
+            var res = await _sender.Send(new CloseProjectCommand(id), cancellationToken);
+            if (!res)
                 return BadRequest();
             return Ok(res);
         }

@@ -6,6 +6,6 @@ namespace SkillConnect.Practice.Services
     {
         Task<bool> AddMemberAsync(int projectId, int developerId, string role);
         Task<bool> RemoveMemberAsync(int projectId, int developerId);
-        Task<ProjectDto?> CreateProjectWithMemberAsync(CreateProjectWithMemberDto dto);
+        //Task<ProjectDto?> CreateProjectWithMemberAsync(CreateProjectWithMemberDto dto);
     }
 }

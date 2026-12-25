@@ -50,35 +50,35 @@ namespace SkillConnect.Practice.Services
             return true;
         }
 
-        public async Task<ProjectDto?> CreateProjectWithMemberAsync(CreateProjectWithMemberDto dto)
-        {
-            var developer = await _developerRepository.GetByIdAsync(dto.DeveloperId);
-            if (developer == null) //додає вже існуюючого Dev до проекту
-                return null;
+    //    public async Task<ProjectDto?> CreateProjectWithMemberAsync(CreateProjectWithMemberDto dto)
+    //    {
+    //        var developer = await _developerRepository.GetByIdAsync(dto.DeveloperId);
+    //        if (developer == null) //додає вже існуюючого Dev до проекту
+    //            return null;
 
-            var projEntity = new Project(title: dto.Project.Title,
-                category: dto.Project.Category,
-                budget: dto.Project.Budget,
-                description: dto.Project.Description,
-                ownerName: dto.Project.OwnerName,
-                isActive: true,
-                skills: dto.Project.Skills
-            );
+    //        var projEntity = new Project(title: dto.Project.Title,
+    //            category: dto.Project.Category,
+    //            budget: dto.Project.Budget,
+    //            description: dto.Project.Description,
+    //            ownerName: dto.Project.OwnerName,
+    //            isActive: true,
+    //            skills: dto.Project.Skills
+    //        );
 
-            _projectRepository.Add(projEntity);
+    //        _projectRepository.Add(projEntity);
 
-            var member = new ProjectMember
-            {
-                DeveloperId = dto.DeveloperId,
-                Role = dto.Role,
-                Project = projEntity
-            };
+    //        var member = new ProjectMember
+    //        {
+    //            DeveloperId = dto.DeveloperId,
+    //            Role = dto.Role,
+    //            Project = projEntity
+    //        };
 
-            _repository.Add(member);
+    //        _repository.Add(member);
 
-            await _unitOfWork.SaveChangesAsync();
-            return new ProjectDto { Id = projEntity.Id, Title = projEntity.Title, Budget = projEntity.Budget, Category = projEntity.Category, Skills = projEntity.Skills.ToList() };
-        }
+    //        await _unitOfWork.SaveChangesAsync();
+    //        return new ProjectDto { Id = projEntity.Id, Title = projEntity.Title, Budget = projEntity.Budget, Category = projEntity.Category, Skills = projEntity.Skills.ToList() };
+    //    }
 
     }
 }

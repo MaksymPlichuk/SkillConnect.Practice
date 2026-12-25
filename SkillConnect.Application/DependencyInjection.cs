@@ -14,6 +14,7 @@ namespace SkillConnect.BLL
             services.AddScoped<IProjectService, ProjectService>();
             services.AddScoped<ICompanyService, CompanyService>();
             services.AddScoped<IProjectMemberService, ProjectMemberService>();
+            services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(DependencyInjection).Assembly));
             return services;
         }
     }

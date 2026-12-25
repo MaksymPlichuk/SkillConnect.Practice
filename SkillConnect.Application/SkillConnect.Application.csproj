@@ -7,11 +7,17 @@
   </PropertyGroup>
 
 	<ItemGroup>
+		<PackageReference Include="MediatR" Version="12.4.1" />
 		<PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.15" />
 	</ItemGroup>
 
 	<ItemGroup>
 	  <ProjectReference Include="..\SkillConnect.Domain\SkillConnect.Domain.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+	  <Folder Include="Features\ProjectMembers\Commands\" />
+	  <Folder Include="Features\ProjectMembers\Queries\" />
 	</ItemGroup>
 
 </Project>

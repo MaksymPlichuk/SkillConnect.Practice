@@ -43,8 +43,8 @@
             Category = category ?? string.Empty;
             OwnerName = ownerName;
             IsActive = isActive;
-            ChangeBudget(budget);
-            CreatedAt = DateTime.UtcNow;
+            Budget = budget;
+            CreatedAt = createdAt ?? DateTime.UtcNow;
             Skills = skills?.ToList() ?? [];
             Company = company;
         }

@@ -1233,7 +1233,8 @@ project.ChangeBudget(dto.Budget);
 
 ```var project = await _repository.GetByIdWithMembersAsync(id);
 project.AddMember(developerId, role);
-await _unitOfWork.SaveChangesAsync();```
+await _unitOfWork.SaveChangesAsync();
+```
 Простіші юніт-тести.
 Щоб протестувати правило «не можна додати розробника в закритий проєкт», тобі більше не треба мокати репозиторій чи AppDbContext — достатньо створити new Project(...), викликати .Close() і перевірити, що .AddMember(...) кидає виняток.
 
@@ -1272,7 +1273,8 @@ await _unitOfWork.SaveChangesAsync();```
         return null;
 
     return await _queries.GetByIdAsync(projectId);
-}```
+}
+```
 
 Тут Application уже приймає рішення, чи дозволено виконувати операцію.
 
@@ -1289,11 +1291,492 @@ await _unitOfWork.SaveChangesAsync();```
     await _unitOfWork.SaveChangesAsync();
 
     return true;
-}```
+}
+```
 
 Тут Application:
 1. Отримує сутність через Repository.
 2. Викликає поведінку Domain.
 3. Координує збереження через Unit of Work.
+
+##
+## CQRS
+Command Query Responsibility Segregation — патерн, який розділяє відповідальність за читання та зміну стану системи.
+```mermaid
+flowchart LR
+    subgraph Command["Command — Змінює стан системи"]
+        direction TB
+        C1["CreateProject"]
+        C2["UpdateProject"]
+        C3["DeleteProject"]
+        C4["AddMember"]
+        C5["CloseProject"]
+    end
+
+    subgraph Query["Query — Отримує інформацію без зміни бізнес-стану"]
+        direction TB
+        Q1["GetProjects"]
+        Q2["GetProjectDetails"]
+        Q3["GetStatistics"]
+        Q4["GetSkills"]
+        Q5["GetProjectMembers"]
+    end
+```
+
+Раніше ти створював один великий `ProjectService`, який виконував усі операції.
+
+```mermaid
+flowchart TD
+    subgraph Before["До CQRS"]
+        direction TB
+        C_Before["ProjectsController"] --> PS["ProjectService"]
+        subgraph PS_Methods["ProjectService"]
+            direction LR
+            M1["GetAllAsync"]
+            M2["CreateAsync"]
+            M3["GetByIdAsync"]
+            M4["UpdateAsync"]
+            M5["GetStatisticsAsync"]
+            M6["DeleteAsync"]
+            M7["GetDetailsAsync"]
+            M8["AddMemberAsync"]
+        end
+    end
+
+    subgraph After["Після CQRS"]
+        direction TB
+        C_After["ProjectsController"] --> Med["MediatR"]
+        Med --> Q1["GetProjectsHandler<br/>(Query)"]
+        Med --> Cmd1["CreateProjectHandler<br/>(Command)"]
+        Med --> Q2["GetDetailsHandler<br/>(Query)"]
+        Med --> Cmd2["UpdateProjectHandler<br/>(Command)"]
+    end
+```
+
+Проте не плутай CQRS із простим розділенням великого сервісу на маленькі класи. **Основна ідея CQRS — незалежне моделювання читання та запису даних.**
+
+
+- Навіщо розділяти читання та запис?
+Головна причина на практиці — архітектурна чистота
+Припустимо, користувач відкриває свій профіль у соціальній мережі.
+
+Йому потрібно отримати:
+- Ім'я.
+- Досвід роботи.
+- Освіту.
+- Навички.
+- Кількість підписників.
+- Інформацію про зв'язок з іншим користувачем.
+Це можуть бути дані з десяти таблиць, але користувачу не потрібні цілі доменні сутності з їхньою поведінкою. Йому потрібна оптимізована проєкція:
+```
+public class UserProfileDto
+{
+    public string FullName { get; set; } = "";
+    public int FollowersCount { get; set; }
+    public bool IsConnected { get; set; }
+}
+```
+А при прийнятті запрошення зовсім інша ситуація: потрібно завантажити відповідну сутність, перевірити її стан, викликати бізнес-метод і зберегти зміни.
+Саме тому вимоги до читання та запису відрізняються.
+
+- Read Model vs Write Model
+| Характеристика | Read Model | Write Model |
+| :--- | :--- | :--- |
+| **Основна мета** | Швидко отримати потрібні дані | Коректно змінити стан |
+| **Представлення** | DTO, проєкції | Domain Entities |
+| **Tracking** | Зазвичай вимкнено | Часто необхідний |
+| **Бізнес-інваріанти** | Не змінює стан | Забезпечує коректність змін |
+| **Типовий результат** | Дані для клієнта | Результат операції, ID |
+
+
+- Чи потрібні дві бази даних для CQRS?
+Ні. Є різні рівні реалізації цього патерну.
+```mermaid
+flowchart LR
+    subgraph Simple["Спрощений CQRS (Наш варіант)"]
+        direction TB
+        subgraph S_Ops[" "]
+            direction LR
+            S_Write["Write"]
+            S_Read["Read"]
+        end
+        S_DB[("PostgreSQL")]
+        S_Write --> S_DB
+        S_Read --> S_DB
+    end
+
+    subgraph Extended["Розширений CQRS"]
+        direction TB
+        subgraph E_Ops[" "]
+            direction LR
+            E_Write["Write"]
+            E_Read["Read"]
+        end
+        E_WriteDB[("Write DB")]
+        E_ReadDB[("Read DB")]
+        E_Sync["Синхронізація через події"]
+
+        E_Write --> E_WriteDB
+        E_Read --> E_ReadDB
+        E_WriteDB -.-> E_Sync
+        E_Sync -.-> E_ReadDB
+    end
+```
+Microsoft виділяє обидва варіанти: окремі моделі можуть використовувати спільну БД або різні сховища.
+##
+### Що таке MediatR
+MediatR — бібліотека для реалізації патерну Mediator у .NET.
+Вона дозволяє відправити запит відповідному Handler без необхідності напряму викликати цей клас.
+
+Без MediatR
+```public ProjectsController( IProjectService projectService,
+    IProjectMemberService memberService,
+    IProjectStatisticsService statisticsService)
+{
+    // ...
+}
+```
+З MediatR
+``public ProjectsController(ISender sender)
+{
+    _sender = sender;
+}``
+
+Конкретна операція визначається типом переданого запиту.
+`await _sender.Send(new GetProjectDetailsQuery(id));`
+MediatR знаходить відповідний Handler через DI Container та викликає його.
+    
+| Інтерфейс | Призначення |
+| :--- | :--- |
+| `IRequest<TResponse>` | Опис запиту та типу результату |
+| `IRequestHandler<TRequest,TResponse>` | Реалізація запиту |
+| `ISender` | Відправлення запиту одному Handler |
+| `IPublisher` | Публікація сповіщення для відповідних Handler |
+| `IMediator` | Об'єднує `ISender` та `IPublisher` |
+| `IPipelineBehavior` | Обробка запиту до та після Handler |
+
+
+Реєстрація у Application -> DependencyInjection.cs
+```services.AddMediatR(cfg =>
+    cfg.RegisterServicesFromAssembly(
+        typeof(DependencyInjection).Assembly));
+```
+Що тут відбувається?
+- typeof(DependencyInjection).Assembly визначає збірку Application.
+- MediatR знаходить у ній реалізації Handler.
+- Реєструє їх та необхідні інтерфейси в DI Container.
+Тобі не потрібно окремо реєструвати кожен Handler через AddScoped.
+
+
+Створюємо перший Query
+=
+Крок 1. Request
+`Application/Features/Projects/Queries/GetProjectDetails/GetProjectDetailsQuery.cs`
+```
+using MediatR;
+public record GetProjectDetailsQuery(int Id) 
+        : IRequest<List<ProjectDetailsDto>>;
+```
+
+record - reference тип щось як class тільки immutable
+
+Цей об'єкт описує:
+- Яку операцію потрібно виконати.
+- Які вхідні дані вона приймає.
+- Який результат повинна повернути.
+У цьому випадку Id — вхідні дані, а List<ProjectDetailsDto> — результат.
+
+
+Крок 2. Handler
+GetProjectDetailsQueryHandler.cs
+
+```csharp
+public class GetProjectDetailsQueryHandler
+    : IRequestHandler<GetProjectDetailsQuery, List<ProjectDetailsDto>>
+{
+    private readonly IProjectQueries _queries;
+
+    public GetProjectDetailsQueryHandler(IProjectQueries queries)
+    {
+        _queries = queries;
+    }
+
+    public async Task<List<ProjectDetailsDto>> Handle(
+        GetProjectDetailsQuery request,
+        CancellationToken cancellationToken)
+    {
+        return await _queries.GetProjectDetailsAsync(request.Id);
+    }
+}
+```
+Крок 3. Controller
+```csharp
+private readonly ISender _sender;
+
+public ProjectsController(ISender sender)
+{
+    _sender = sender;
+}
+
+
+[HttpGet("{id}/details")]
+public async Task<IActionResult> GetDetailsById(int id, CancellationToken cancellationToken)
+{
+    var result = await _sender.Send(new GetProjectDetailsQuery(id), cancellationToken);
+    return Ok(result);
+}
+```
+
+
+Створюємо перший Command
+=
+
+1. Command
+`public record CloseProjectCommand(int ProjectId): IRequest<bool>;`
+2. Command Handler
+```
+public class CloseProjectCommandHandler
+    : IRequestHandler<CloseProjectCommand, bool>
+{
+    private readonly IProjectRepository _repository;
+    private readonly IUnitOfWork _unitOfWork;
+
+    public CloseProjectCommandHandler(IProjectRepository repository,IUnitOfWork unitOfWork)
+    {
+        _repository = repository;
+        _unitOfWork = unitOfWork;
+    }
+
+    public async Task<bool> Handle(
+        CloseProjectCommand request,
+        CancellationToken cancellationToken)
+    {
+        var project = await _repository.GetByIdAsync(request.ProjectId);
+
+        if (project == null)
+            return false;
+
+        project.Close();
+        await _unitOfWork.SaveChangesAsync();
+
+        return true;
+    }
+}
+```
+3. Controller
+```
+[HttpPatch("{id}/close")]
+public async Task<IActionResult> Close(int id, CancellationToken cancellationToken)
+{
+    var result = await _sender.Send(new CloseProjectCommand(id), cancellationToken);
+
+    if (!result)
+        return NotFound();
+
+    return NoContent();
+}
+```
+
+- Send vs Publish
+```mermaid
+flowchart LR
+    subgraph Send["Send — Один запит — один відповідний Handler"]
+        direction TB
+        Req["IRequest"] --> ReqH["IRequestHandler"] --> Res["Result"]
+    end
+
+    subgraph Publish["Publish — Одне сповіщення — декілька незалежних Handler"]
+        direction TB
+        Notif["INotification"] --> H1["EmailHandler"]
+        Notif --> H2["LogHandler"]
+        Notif --> H3["NotificationHandler"]
+    end
+```
+Pipeline Behavior - дозволяє виконувати спільну логіку до та після виклику Handler.
+
+Згодом FluentValidation буде перевіряти вхідні дані через Pipeline Behavior.
+А інваріанти Domain при цьому залишаться в самих сутностях. Це різні рівні перевірки.
+
+
+```
+SkillConnect.Application/
+│
+├── Interfaces/
+│   ├── IProjectRepository.cs
+│   ├── IProjectQueries.cs
+│   └── IUnitOfWork.cs
+│
+├── Features/
+│   ├── Projects/
+│   │   ├── Commands/
+│   │   │   ├── CreateProject/
+│   │   │   │   ├── CreateProjectCommand.cs
+│   │   │   │   └── CreateProjectCommandHandler.cs
+│   │   │   └── CloseProject/
+│   │   │       ├── CloseProjectCommand.cs
+│   │   │       └── CloseProjectCommandHandler.cs
+│   │   │
+│   │   └── Queries/
+│   │       ├── GetProjects/
+│   │       └── GetProjectDetails/
+│   │           ├── GetProjectDetailsQuery.cs
+│   │           └── GetProjectDetailsQueryHandler.cs
+│   │
+│   └── ProjectMembers/
+│       ├── Commands/
+│       └── Queries/
+│
+├── DTOs/
+└── DependencyInjection.cs
+```
+
+- Чи потрібно видаляти Services?
+Не всі.
+
+Якщо тобі потрібен ProjectService лише як проміжна ланка:
+Controller
+    → MediatR
+        → Handler
+            → ProjectService
+                → Repository
+
+
+А **Handler нічого не робить, окрім виклику ProjectService**, ти, ймовірно, створив зайву абстракцію.
+
+У такому випадку краще:
+Controller
+    → MediatR
+        → Handler
+            → Repository
+
+
+Але спільні сервіси з корисною відповідальністю можуть залишатися:
+- ITokenService.
+- IEmailSender.
+- ICurrentUserService.
+- Спільна бізнес-політика.
+- Сервіс, який використовується кількома Use Cases.
+CQRS не забороняє Services. Він допомагає організувати бізнес-сценарії.
+
+- Переваги та недоліки CQRS і MediatR
+| Переваги | Недоліки |
+| :--- | :--- |
+| Чіткий поділ читання та запису | Більше файлів |
+| Ізольовані бізнес-сценарії | Додаткові абстракції |
+| Простіше тестувати окремі Handler | Менш очевидний шлях виклику |
+| Оптимізація read-моделі | Необов'язкова складність для CRUD |
+| Спільні Pipeline Behaviors | Витрати на підтримку |
+
+
+Непотрібно Task в IRequest<...>  MediatR сам обгортає тип відповіді у Task у методі Handle.
+
+Неправильно: `public record GetProjectsQuery(ProjectFilterDto filter) : IRequest<Task<PagedResult<ProjectDto>>>`
+Правильно:
+```
+public record GetProjectsQuery(ProjectFilterDto Filter) : IRequest<PagedResult<ProjectDto>>;
+
+public class GetProjectsQueryHandler : IRequestHandler<GetProjectsQuery, PagedResult<ProjectDto>>
+{
+    private readonly IProjectQueries _queries;
+
+    public GetProjectsQueryHandler(IProjectQueries queries)
+    {
+        _queries = queries;
+    }
+
+    public Task<PagedResult<ProjectDto>> Handle(GetProjectsQuery request, CancellationToken cancellationToken)
+    {
+        return _queries.GetAllAsync(request.Filter);
+    }
+}
+```
+###
+## Pipline Behaviour 
+Це одна з найважливіших переваг MediatR, яку ми використаємо вже на наступному уроці.
+Pipeline Behavior дозволяє виконувати спільну логіку до та після виклику Handler.
+```mermaid
+flowchart TD
+    Controller["Controller"] --> Logging["Logging Behavior"]
+
+    subgraph Pipeline["MediatR Pipeline"]
+        direction TB
+        Logging --> Validation["Validation Behavior"]
+        Validation --> Handler["Command / Query Handler"]
+    end
+
+    Handler --> Response["Response"]
+```
+
+Таким чином, нам не потрібно вручну писати в кожному Handler валідацію
+Згодом FluentValidation буде перевіряти вхідні дані через Pipeline Behavior.
+А інваріанти Domain при цьому залишаться в самих сутностях. Це різні рівні перевірки.
+
+##
+## Заміна Repostory на IAppDbContext +-
+Створення репозиторіїв у деяких Handler забирає всю логіку і робить їх простими надлишкомими шарами
+```
+public class GetProjectDetailsQueryHandler : IRequestHandler<GetProjectDetailsQuery, List<ProjectDetailsDto>>
+{
+    private readonly IProjectQueries _queries;
+    public GetProjectDetailsQueryHandler(IProjectQueries queries)
+    {
+        _queries = queries;
+    }
+    public async Task<List<ProjectDetailsDto>> Handle(GetProjectDetailsQuery request, CancellationToken cancellationToken)
+    {
+        return await _queries.GetProjectDetailsAsync(request.Id); //Зайва абстракція Infrastructure Queries
+    }
+}
+```
+тому можна замінити їх на IAppDbContext
+```mermaid
+flowchart
+    subgraph Current["Поточна реалізація"]
+        direction TB
+        C1["Controller"] --> M1["MediatR"]
+        M1 --> H1["Handler"]
+        H1 --> I1["IRepository / IProjectQueries"]
+        I1 --> R1["Repository / Queries"]
+        R1 --> DB1["DbContext"]
+    end
+
+    subgraph Compromise["IAppDbContext"]
+        direction TB
+        C2["Controller"] --> M2["MediatR"]
+        M2 --> H2["Handler"]
+        H2 --> I2["IAppDbContext"]
+        I2 --> DB2["AppDbContext"]
+    end
+```
+| Критерій | Repository | IAppDbContext |
+| :--- | :--- | :--- |
+| **Кількість коду** | Більша | Менша |
+| **Гнучкість LINQ** | Залежить від контракту | Висока |
+| **Незалежність від EF Core** | Можлива | Низька |
+| **Ізольоване тестування** | Простіше | Складніше |
+| **Контроль Project References** | Так | Так |
+| **Швидкість розробки** | Залежить від реалізації | Часто вища |
+
+```
+public interface IAppDbContext
+{
+    DbSet<Project> Projects { get; }
+    DbSet<ProjectMember> ProjectMembers { get; }
+    DbSet<Developer> Developers { get; }
+
+    Task<int> SaveChangesAsync(
+        CancellationToken cancellationToken = default);
+}
+```
+Реєстрація в Infrastructure:
+```
+services.AddDbContext<AppDbContext>(options =>
+    options.UseNpgsql(connectionString));
+
+services.AddScoped<IAppDbContext>(sp =>
+    sp.GetRequiredService<AppDbContext>());
+```
+Але пам'ятай про компроміс: через DbSet твій Application матиме залежність від EF Core. 
+Це не руйнує всю Clean Architecture, проте зменшує її технологічну незалежність
 
 ##
