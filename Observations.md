@@ -1151,7 +1151,7 @@ flowchart TD
 | **RabbitMqNotificationPublisher**<br>Production | **InMemoryNotificationPublisher**<br>Unit Test |
 ##
 ## Структура на Clean Architecture
-
+```
 SkillConnect.sln
 │
 ├── SkillConnect.Domain/
@@ -1180,7 +1180,7 @@ SkillConnect.sln
     ├── Middleware/
     ├── Program.cs
     └── appsettings.json
-
+```
 -Project Reference
 | Проєкт | Залежить від |
 | :--- | :--- |
@@ -1778,5 +1778,383 @@ services.AddScoped<IAppDbContext>(sp =>
 ```
 Але пам'ятай про компроміс: через DbSet твій Application матиме залежність від EF Core. 
 Це не руйнує всю Clean Architecture, проте зменшує її технологічну незалежність
+
+##
+## FluentValidation
+- Яку проблему він вирішує?
+Зараз у твоєму ProjectsController є такий код:
+```
+if (filter.Page < 1 || filter.PageSize < 1 || filter.PageSize > 100)
+{
+    return BadRequest("Invalid pagination parameters");
+}
+```
+
+Тепер уяви, що в дипломній роботі буде 60 Commands та Queries.
+Кожен із них потенційно потребуватиме перевірок довжини рядків, ідентифікаторів, email, паролів, дат, параметрів пагінації тощо.
+
+Якщо робити це вручну, отримаємо дублювання коду та різні формати помилок.
+FluentValidation — бібліотека для декларативного опису правил валідації об'єктів.
+Замість численних if ти описуєш правила для конкретного типу об'єкта в окремому Validator.
+
+```mermaid
+flowchart LR
+    API["<b>API — Model Validation</b><br/>Чи можна перетворити HTTP-запит на об'єкт C#? Чи коректний JSON і типи параметрів?"]
+    APP["<b>Application — FluentValidation</b><br/>Чи відповідає Command або Query вимогам до вхідних даних?"]
+    DOM["<b>Domain — Business Invariants</b><br/>Чи дозволена операція відповідно до бізнес-правил і поточного стану сутності?"]
+    DB["<b>Database — Constraints</b><br/>Чи зберігається цілісність даних: FK, UNIQUE, NOT NULL, CHECK?"]
+
+    API --> APP --> DOM --> DB
+```
+FluentValidation не замінює Domain Invariants.
+Не видаляй із Project перевірку від'ємного бюджету лише тому, що додав аналогічну перевірку у Validator. Сутність може використовуватися не тільки через MediatR.
+
+Пакет встановлюємо в SkillConnect.Application
+```
+Install-Package FluentValidation -Version 11.11.0 -ProjectName SkillConnect.Application
+Install-Package FluentValidation.DependencyInjectionExtensions -Version 11.11.0 -ProjectName SkillConnect.Application
+```
+Усі правила починаються з RuleFor()
+`RuleFor(x => x.Title).NotEmpty().MaximumLength(200);`
+
+
+Практичний приклад: GetProjectsQueryValidator
+
+`public record GetProjectsQuery(ProjectFilterDto Filter): IRequest<PagedResult<ProjectDto>>;`
+
+Створимо Validator для самого `ProjectFilterDto` поруч із **DTO або у відповідній Feature**:
+```
+using FluentValidation;
+using SkillConnect.Practice.Dtos;
+
+public class ProjectFilterValidator
+    : AbstractValidator<ProjectFilterDto>
+{
+    public ProjectFilterValidator()
+    {
+        RuleFor(x => x.Page)
+            .GreaterThan(0);
+
+        RuleFor(x => x.PageSize)
+            .InclusiveBetween(1, 100);
+
+        RuleFor(x => x.MinBudget)
+            .GreaterThanOrEqualTo(0)
+            .When(x => x.MinBudget.HasValue);
+
+        RuleFor(x => x.MaxBudget)
+            .GreaterThanOrEqualTo(0)
+            .When(x => x.MaxBudget.HasValue);
+
+        RuleFor(x => x.MaxBudget)
+            .GreaterThanOrEqualTo(x => x.MinBudget)
+            .When(x => x.MinBudget.HasValue &&
+                       x.MaxBudget.HasValue);
+
+        RuleFor(x => x.SortBy)
+            .NotEmpty()
+            .Must(value => new[]
+            {
+                "id", "budget", "title", "createdAt"
+            }.Contains(value, StringComparer.OrdinalIgnoreCase))
+            .WithMessage("Invalid sorting field.");
+    }
+}
+```
+```
+Далі створюємо GetProjectsQueryValidator:
+using FluentValidation;
+
+public class GetProjectsQueryValidator
+    : AbstractValidator<GetProjectsQuery>
+{
+    public GetProjectsQueryValidator()
+    {
+        RuleFor(x => x.Filter)
+            .NotNull()
+            .SetValidator(new ProjectFilterValidator());
+    }
+}
+```
+Навіщо два Validators?
+Ти отримуєш можливість повторно використовувати ProjectFilterValidator, якщо такий DTO буде застосований у декількох запитах.
+SetValidator() запускає перевірку вкладеного об'єкта. Якщо вкладений об'єкт дорівнює null, сам вкладений Validator не запуститься, тому додали NotNull()
+```
+var validator = new GetProjectsQueryValidator();
+var result = await validator.ValidateAsync(query);
+```
+Результатом буде ValidationResult, який містить:
+- IsValid — чи пройшли всі правила;
+- Errors — колекцію помилок;
+- PropertyName — поле, в якому виникла помилка;
+- ErrorMessage — повідомлення;
+- ErrorCode — код помилки.
+##
+## Pipline Behaviour 
+Pipeline Behavior — механізм виконання додаткової логіки до та після Handler.
+За принципом роботи він нагадує Middleware, але працює на рівні MediatR, а не всього HTTP-запиту.
+
+| Критерій | Middleware | Pipeline Behavior |
+| :--- | :--- | :--- |
+| **Рівень** | ASP.NET Core | MediatR |
+| **Отримує** | `HttpContext` | Command або Query |
+| **Працює без HTTP** | Ні | Так |
+| **Типове застосування** | CORS, HTTP logging, exceptions | Validation, logging, caching, transactions |
+| **Шар** | API | Application |
+
+Наприклад, якщо в майбутньому ти викличеш Command із RabbitMQ Consumer через ISender.Send(), він також пройде через ValidationBehavior, хоча HTTP-запиту взагалі не було.
+Це одна з головних переваг валідації в Application.
+
+Як працює IPipelineBehavior?
+`public interface IPipelineBehavior<TRequest, TResponse>`
+- TRequest — Command або Query;
+- TResponse — тип результату Handler.
+
+```
+public async Task<TResponse> Handle(
+    TRequest request,
+    RequestHandlerDelegate<TResponse> next,
+    CancellationToken cancellationToken)
+{
+    // Логіка до Handler
+
+    var response = await next();
+
+    // Логіка після Handler
+
+    return response;
+}
+```
+
+next() — делегат, який запускає наступний Behavior або сам Handler, якщо наступних Behaviors вже немає.
+Якщо не викликати next(), подальше виконання Pipeline припиниться.
+Це називають **short-circuiting.**
+
+- Реалізація ValidationBehavior
+```
+SkillConnect.Application/
+└── Common/
+    └── Behaviors/
+        └── ValidationBehavior.cs
+```
+```
+using FluentValidation;
+using FluentValidation.Results;
+using MediatR;
+
+namespace SkillConnect.Application.Common.Behaviors;
+
+public class ValidationBehavior<TRequest, TResponse>
+    : IPipelineBehavior<TRequest, TResponse>
+    where TRequest : notnull
+{
+    private readonly IEnumerable<IValidator<TRequest>> _validators;
+
+    public ValidationBehavior(
+        IEnumerable<IValidator<TRequest>> validators)
+    {
+        _validators = validators;
+    }
+
+    public async Task<TResponse> Handle(
+        TRequest request,
+        RequestHandlerDelegate<TResponse> next,
+        CancellationToken cancellationToken)
+    {
+        var context = new ValidationContext<TRequest>(request);
+
+        var failures = new List<ValidationFailure>();
+
+        foreach (var validator in _validators)
+        {
+            var result = await validator.ValidateAsync(context, cancellationToken);
+
+            failures.AddRange(result.Errors);
+        }
+
+        if (failures.Count > 0)
+        {
+            throw new ValidationException(failures);
+        }
+
+        return await next();
+    }
+}
+```
+Application/DependencyInjection.cs
+```
+services.AddValidatorsFromAssembly(
+    typeof(DependencyInjection).Assembly);
+
+services.AddMediatR(cfg =>
+{
+    cfg.RegisterServicesFromAssembly(
+        typeof(DependencyInjection).Assembly);
+
+    cfg.AddOpenBehavior(typeof(ValidationBehavior<,>));
+});
+```
+
+AddOpenBehavior() означає, що DI може створювати різні конкретні реалізації одного Generic Behavior, наприклад:
+(Знаходяться у Feature)
+`ValidationBehavior<GetProjectsQuery, PagedResult<ProjectDto>>`
+`ValidationBehavior<CloseProjectCommand, bool>`
+Не потрібно реєструвати кожну реалізацію окремо. Цей механізм підтримує і твоя встановлена версія MediatR
+
+Різні Behaviors крім валідації ще Логування
+```
+cfg.AddOpenBehavior(typeof(LoggingBehavior<,>));
+cfg.AddOpenBehavior(typeof(ValidationBehavior<,>));
+```
+##
+## Result Pattern?
+Це патерн, за яким метод повертає об'єкт, що явно представляє успіх або очікувану невдачу операції.
+
+-Реалізація власного Result
+ErrorType.cs
+```
+public enum ErrorType
+{
+    Validation,
+    NotFound,
+    Conflict,
+    Forbidden
+}
+```
+Error.cs
+```
+public sealed record Error(
+    string Code,
+    string Message,
+    ErrorType Type);
+```
+Чому саме `record`? Помилка є значенням, яке описують її властивості. Нам не потрібна окрема ідентичність об'єкта помилки.
+Result.cs
+```
+public sealed class Result<T> where T : notnull
+{
+    private readonly T? _value;
+
+    public bool IsSuccess { get; }
+
+    public bool IsFailure => !IsSuccess;
+
+    public Error? Error { get; }
+
+    public T Value => IsSuccess
+        ? _value!
+        : throw new InvalidOperationException(
+            "Cannot access the value of a failed result.");
+
+    private Result(T? value, Error? error)
+    {
+        _value = value;
+        Error = error;
+        IsSuccess = error is null;
+    }
+
+    public static Result<T> Success(T value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+
+        return new Result<T>(value, null);
+    }
+
+    public static Result<T> Failure(Error error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+
+        return new Result<T>(default, error);
+    }
+}
+```
+```
+SkillConnect.Application/
+└── Common/
+    └── Results/
+        ├── Result.cs
+        ├── Error.cs
+        └── ErrorType.cs
+```
+Application не повинен повертати IActionResult, BadRequest() чи NotFound(). Це деталі HTTP.
+```
+using Microsoft.AspNetCore.Mvc;
+using SkillConnect.Application.Common.Results;
+
+public static class ErrorMapper
+{
+    public static IActionResult ToProblem(Error error)
+    {
+        var statusCode = error.Type switch
+        {
+            ErrorType.Validation => 400,
+            ErrorType.NotFound => 404,
+            ErrorType.Conflict => 409,
+            ErrorType.Forbidden => 403,
+            _ => 500
+        };
+
+        var problem = new ProblemDetails
+        {
+            Status = statusCode,
+            Title = error.Type.ToString(),
+            Detail = error.Message
+        };
+
+        problem.Extensions["code"] = error.Code;
+
+        return new ObjectResult(problem)
+        {
+            StatusCode = statusCode,
+            ContentTypes = { "application/problem+json" }
+        };
+    }
+}
+```
+Зараз наш ValidationBehavior кидає ValidationException.
+Але якщо нічого більше не налаштувати, API не знатиме, що це помилка вхідних даних, і може повернути 500.
+У .NET можна використати IExceptionHandler.
+
+ValidationExceptionHandler.cs
+```
+using FluentValidation;
+using Microsoft.AspNetCore.Diagnostics;
+
+public class ValidationExceptionHandler : IExceptionHandler
+{
+    public async ValueTask<bool> TryHandleAsync(
+        HttpContext httpContext,
+        Exception exception,
+        CancellationToken cancellationToken)
+    {
+        if (exception is not ValidationException validationException)
+            return false;
+
+        var errors = validationException.Errors
+            .GroupBy(x => x.PropertyName)
+            .ToDictionary(
+                group => group.Key,
+                group => group
+                    .Select(x => x.ErrorMessage)
+                    .Distinct()
+                    .ToArray());
+
+        await Results.ValidationProblem(errors)
+            .ExecuteAsync(httpContext);
+
+        return true;
+    }
+}
+```
+Реєстрація в Program.cs До builder.Build():
+```
+builder.Services.AddProblemDetails();
+
+builder.Services.AddExceptionHandler<
+    ValidationExceptionHandler>();
+```
+Після builder.Build(), до інших middleware та MapControllers(): `app.UseExceptionHandler();`
+
+
 
 ##

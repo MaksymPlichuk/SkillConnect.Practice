@@ -18,10 +18,10 @@ namespace SkillConnect.Application.Features.Projects.Queries.GetProjectById
         {
             var p = _repository.Query().FirstOrDefault(x => x.Id == request.Id);
             if (p == null)
-                return null;
+                return Task.FromResult<ProjectDto?>(null);
 
             var dto = new ProjectDto { Id = p.Id, Category = p.Category, Budget = p.Budget, Title = p.Title, Skills = p.Skills };
             return Task.FromResult<ProjectDto?>(dto);
         }
     }
-}
+}   
