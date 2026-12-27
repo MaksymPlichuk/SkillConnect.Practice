@@ -1,6 +1,13 @@
 
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.IdentityModel.Tokens;
+using SkillConnect.API.Middleware;
+using SkillConnect.API.Services;
+using SkillConnect.Application.Interfaces;
 using SkillConnect.BLL;
 using SkillConnect.DAL;
+using SkillConnect.Infrastructure.Identity;
 using SkillConnect.Infrastructure.Persistance;
 using SkillConnect.Infrastructure.Persistance.Seeder;
 using SkillConnect.Practice.Repositories;
@@ -21,7 +28,62 @@ builder.Services.AddOpenApi();
 builder.Services.AddInfrastructure(builder.Configuration.GetConnectionString("DefaultConnection")!);
 builder.Services.AddApplication();
 
+var jwtOptions = builder.Configuration.GetSection("Jwt").Get<JwtOptions>()?? throw new InvalidOperationException( "JWT configuration is missing.");
 
+var keyBytes = Convert.FromBase64String(jwtOptions.Key);
+if (keyBytes.Length < 32 ||
+    string.IsNullOrWhiteSpace(jwtOptions.Issuer) ||
+    string.IsNullOrWhiteSpace(jwtOptions.Audience) ||
+    jwtOptions.AccessTokenMinutes <= 0 ||
+    jwtOptions.RefreshTokenDays <= 0)
+{
+    throw new InvalidOperationException("Invalid JWT configuration.");
+}
+
+builder.Services.AddSingleton(jwtOptions);
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.MapInboundClaims = false;
+
+        options.TokenValidationParameters = new TokenValidationParameters
+            {
+                ValidateIssuer = true,
+                ValidIssuer = jwtOptions.Issuer,
+
+                ValidateAudience = true,
+                ValidAudience = jwtOptions.Audience,
+
+                ValidateLifetime = true,
+
+                ValidateIssuerSigningKey = true,
+                IssuerSigningKey = new SymmetricSecurityKey(keyBytes),
+
+                ValidAlgorithms = new[]
+                {
+                    SecurityAlgorithms.HmacSha256
+                },
+
+                NameClaimType = "sub",
+                RoleClaimType = "role",
+
+                ClockSkew = TimeSpan.Zero
+            };
+    });
+
+builder.Services.AddAuthorization(options =>
+{
+    options.FallbackPolicy = new AuthorizationPolicyBuilder()
+            .RequireAuthenticatedUser()
+            .Build();
+});
+builder.Services.AddHttpContextAccessor();
+
+builder.Services.AddScoped<ICurrentUserService,CurrentUserService>();
+
+
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<ValidationExceptionHandler>(); //middleware щоб при помилках не було 500
 
 var app = builder.Build();
 
@@ -44,6 +106,7 @@ Console.WriteLine(string.Join(", ", materialized));
 
 app.UseHttpsRedirection();
 
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();

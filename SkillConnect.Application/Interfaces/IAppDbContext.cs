@@ -1,4 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using SkillConnect.Domain.Entities;
 using SkillConnect.Practice.Models; 
 namespace SkillConnect.Application.Interfaces
 {
@@ -7,6 +8,7 @@ namespace SkillConnect.Application.Interfaces
         DbSet<Project> Projects { get; }
         DbSet<ProjectMember> ProjectMembers { get; }
         DbSet<Developer> Developers { get; }
+        DbSet<RefreshSession> RefreshSessions { get; }
 
         Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
     }

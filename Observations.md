@@ -2155,6 +2155,347 @@ builder.Services.AddExceptionHandler<
 ```
 Після builder.Build(), до інших middleware та MapControllers(): `app.UseExceptionHandler();`
 
+##
+## ASP Identity JWT
 
+```
+SkillConnect.Application/
+├── Common/
+│   └── Results/
+├── Interfaces/
+│   ├── IIdentityService.cs
+│   ├── ITokenService.cs
+│   └── ICurrentUserService.cs
+└── Features/
+    └── Auth/
+        ├── Commands/
+        │   ├── Register/
+        │   ├── Login/
+        │   ├── RefreshToken/
+        │   └── Logout/
+        └── Queries/
+            └── GetCurrentUser/
+
+SkillConnect.Infrastructure/
+├── Identity/
+│   ├── AppUser.cs
+│   └── IdentityService.cs
+├── Services/
+│   └── JwtTokenService.cs
+└── Persistance/
+    └── Configurations/
+        └── RefreshTokenConfiguration.cs
+
+SkillConnect.API/
+└── Controllers/
+    └── AuthController.cs
+```
+ASP.NET Core Identity — готова система керування обліковими записами користувачів.
+Вона бере на себе:
+- хешування паролів;
+- створення користувачів;
+- перевірку паролів;
+- management ролей;
+- підтвердження email;
+- відновлення пароля;
+- блокування після невдалих спроб входу;
+- зберігання claims та зовнішніх логінів.
+
+| Пакет | Проєкт |
+| :--- | :--- |
+| Microsoft.AspNetCore.Identity.EntityFrameworkCore | Infrastructure |
+| Microsoft.AspNetCore.Authentication.JwtBearer | API |
+| System.IdentityModel.Tokens.Jwt | Infrastructure |
+
+У Infrastructure створи Identity/AppUser.cs:
+using Microsoft.AspNetCore.Identity;
+`public class AppUser : IdentityUser<int> {}`
+
+Зміна AppDbContext
+
+`public class AppDbContext: IdentityDbContext<AppUser, IdentityRole<int>, int>, IAppDbContext {}`
+
+Infrastructure/DependencyInjection
+Налаштовуємо вимоги для користувача
+```
+services.AddIdentityCore<AppUser>(opt =>
+{
+   ...
+})
+.AddRoles<IdentityRole<int>>()
+.AddSignInManager()
+.AddEntityFrameworkStores<AppDbContext>()
+.AddDefaultTokenProviders();
+
+services.AddScoped<IIdentityService, IdentityService>();
+```
+
+
+<ItemGroup>
+	<FrameworkReference Include="Microsoft.AspNetCore.App" />	//для AddSignInManager
+</ItemGroup>
+
+
+
+```mermaid
+flowchart TD
+    subgraph API["API"]
+        direction TB
+        AuthCtrl["AuthController"]
+    end
+
+    subgraph Application["Application"]
+        direction TB
+        Handlers["RegisterCommandHandler · LoginCommandHandler"]
+        IIdentity["IIdentityService"]
+        IToken["ITokenService"]
+    end
+
+    subgraph Infrastructure["Infrastructure"]
+        direction TB
+        IdentitySvc["IdentityService<br/>(UserManager, SignInManager)"]
+        JwtSvc["JwtTokenService<br/>(Генерація та підпис JWT)"]
+    end
+
+    subgraph Domain["Domain"]
+        direction TB
+        DomainRules["Сутності профілю, бізнес-правила"]
+    end
+
+    API --> Application
+    Infrastructure -.-> Application
+    Infrastructure --> IdentitySvc
+    Infrastructure --> JwtSvc
+    Application -.-> Domain
+```
+У Application можна визначити контракт:
+```
+public record IdentityAccount(
+    int Id,
+    string Email,
+    IList<string> Roles);
+
+
+public interface IIdentityService
+{
+    Task<Result<IdentityAccount>> RegisterAsync(
+        string email,
+        string password);
+
+    Task<Result<IdentityAccount>> VerifyCredentialsAsync(
+        string email,
+        string password);
+}
+```
+##
+## JWT 
+Налаштування
+```
+{
+  "Jwt": {
+    "Issuer": "SkillConnect",
+    "Audience": "SkillConnectClient",
+    "AccessTokenMinutes": 30,
+    "RefreshTokenDays": 7
+  }
+}
+```
+Інтерфейс в Application
+```
+public interface ITokenService
+{
+    string GenerateAccessToken(IdentityAccount account);
+}
+```
+Реалізація в Infrastructure
+```
+public class JwtTokenService : ITokenService
+{
+    private readonly IConfiguration _configuration;
+
+    public JwtTokenService(IConfiguration configuration)
+    {
+        _configuration = configuration;
+    }
+
+    public string GenerateAccessToken(IdentityAccount account)
+    {
+        var jwt = _configuration.GetSection("Jwt");
+
+        var key = new SymmetricSecurityKey(
+            Convert.FromBase64String(jwt["Key"]!));
+
+        var claims = new List<Claim>
+        {
+            new(JwtRegisteredClaimNames.Sub,
+                account.Id.ToString()),
+
+            new(JwtRegisteredClaimNames.Jti,
+                Guid.NewGuid().ToString())
+        };
+
+        foreach (var role in account.Roles)
+        {
+            claims.Add(new Claim("role", role));
+        }
+
+        var credentials = new SigningCredentials(
+            key, SecurityAlgorithms.HmacSha256);
+
+        var now = DateTime.UtcNow;
+
+        var token = new JwtSecurityToken(
+            issuer: jwt["Issuer"],
+            audience: jwt["Audience"],
+            claims: claims,
+            notBefore: now,
+            expires: now.AddMinutes(30),
+            signingCredentials: credentials);
+
+        return new JwtSecurityTokenHandler()
+            .WriteToken(token);
+    }
+}
+```
+Перевірка JWT в API
+```
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.MapInboundClaims = false;
+
+        options.TokenValidationParameters =
+            new TokenValidationParameters
+            {
+                ValidateIssuer = true,
+                ValidateAudience = true,
+                ValidateLifetime = true,
+                ValidateIssuerSigningKey = true,
+
+                ValidIssuer =
+                    builder.Configuration["Jwt:Issuer"],
+
+                ValidAudience =
+                    builder.Configuration["Jwt:Audience"],
+
+                IssuerSigningKey = new SymmetricSecurityKey(
+                    Convert.FromBase64String(
+                        builder.Configuration["Jwt:Key"]!)),
+
+                ValidAlgorithms =
+                    new[] { SecurityAlgorithms.HmacSha256 },
+
+                RoleClaimType = "role",
+                NameClaimType = "sub",
+
+                ClockSkew = TimeSpan.FromSeconds(30)
+            };
+    });
+```
+Захист API та поточний користувач
+```
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapControllers();
+builder.Services.AddAuthorization(options =>
+{
+    options.FallbackPolicy = new AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .Build();
+});
+```
+Спочатку сервер визначає, хто зробив запит. Потім перевіряє його права.
+Як отримати ID користувача?
+Для API можна отримати: `var userId = User.FindFirst("sub")?.Value;`
+
+
+Але Handler не має працювати з HttpContext. Для цього в Application:
+```
+public interface ICurrentUserService
+{
+    int? UserId { get; }
+    bool IsAuthenticated { get; }
+}
+```
+В API створюємо реалізацію через IHttpContextAccessor.
+
+Тепер для створення допису в дипломній роботі тобі не потрібно передавати у Command ідентифікатор автора від клієнта:
+`var authorId = _currentUserService.UserId;`
+Це також запобігає ситуації, коли один користувач передає чужий ID, щоб створити допис від чужого імені.
+
+Refresh token
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Client
+    participant API
+    participant Database
+
+    Client->>API: Login (email, password)
+    API->>Database: Verify user
+    API->>Database: Save refresh hash
+    API-->>Client: Access + Refresh tokens
+
+    Client->>API: Request + Access JWT
+
+    Client->>API: Refresh token
+    API->>Database: Rotate token
+    API-->>Client: New token pair
+```
+```
+public class RefreshToken
+{
+    public Guid Id { get; set; }
+
+    public int UserId { get; set; }
+
+    public string TokenHash { get; set; } = "";
+
+    public DateTime CreatedAtUtc { get; set; }
+
+    public DateTime ExpiresAtUtc { get; set; }
+
+    public DateTime? RevokedAtUtc { get; set; }
+
+    public Guid FamilyId { get; set; }
+
+    public Guid? ReplacedByTokenId { get; set; }
+
+    public bool IsActive =>
+        RevokedAtUtc == null &&
+        DateTime.UtcNow < ExpiresAtUtc;
+}
+```
+Генерація Refresh Token
+На відміну від Access Token, Refresh Token не обов'язково має бути JWT.
+```
+public string GenerateRefreshToken()
+{
+    byte[] randomBytes =
+        RandomNumberGenerator.GetBytes(64);
+
+    return Convert.ToBase64String(randomBytes);
+}
+```
+
+Хешування:
+```
+public string HashRefreshToken(string token)
+{
+    byte[] bytes = Encoding.UTF8.GetBytes(token);
+
+    return Convert.ToHexString(
+        SHA256.HashData(bytes));
+}
+```
+Під час кожного успішного refresh необхідно:
+1. Перевірити хеш отриманого токена.
+2. Переконатися, що токен не прострочений та не відкликаний.
+3. Відкликати старий Refresh Token.
+4. Створити новий Refresh Token у цій самій сім'ї.
+5. Атомарно зберегти зміни.
+6. Видати нові Access та Refresh Tokens.
 
 ##
